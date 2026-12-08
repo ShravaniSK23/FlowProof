@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --brand-600: #2f5bea;
+  --brand-700: #2347c4;
+  --brand-50: #eef3ff;
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --border: #e2e5ea;
+  --text: #12161c;
+  --text-muted: #5a6472;
+  --text-faint: #8a93a0;
+
+  --sev-critical: #9b1c1c;
+  --sev-critical-bg: #fde8e8;
+  --sev-high: #c2410c;
+  --sev-high-bg: #ffede0;
+  --sev-medium: #a16207;
+  --sev-medium-bg: #fef3c7;
+  --sev-low: #1d4ed8;
+  --sev-low-bg: #e3ecff;
+
+  --status-open: #b42318;
+  --status-open-bg: #fee4e2;
+  --status-investigating: #a16207;
+  --status-investigating-bg: #fef3c7;
+  --status-resolved: #157347;
+  --status-resolved-bg: #dcf5e7;
+  --status-reopened: #7e3af2;
+  --status-reopened-bg: #eee5ff;
+
+  --state-pass: #157347;
+  --state-fail: #b42318;
+  --state-warning: #a16207;
+  --state-neutral: #5a6472;
+
+  --shadow-floating: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+[data-theme='dark'],
+.dark {
+  color-scheme: dark;
+  --brand-600: #5b84ff;
+  --brand-700: #7c9dff;
+  --brand-50: #141c3a;
+  --bg: #0e1117;
+  --surface: #161b22;
+  --surface-raised: #1c2330;
+  --border: #2a3140;
+  --text: #e8ebf0;
+  --text-muted: #98a2b3;
+  --text-faint: #6b7585;
+
+  --sev-critical: #ff8a8a;
+  --sev-critical-bg: #3a1417;
+  --sev-high: #ffa066;
+  --sev-high-bg: #3a1d10;
+  --sev-medium: #f5c451;
+  --sev-medium-bg: #35280b;
+  --sev-low: #8fb0ff;
+  --sev-low-bg: #16213f;
+
+  --status-open: #ff9c94;
+  --status-open-bg: #3a1714;
+  --status-investigating: #f5c451;
+  --status-investigating-bg: #35280b;
+  --status-resolved: #6fd9a0;
+  --status-resolved-bg: #0f2a1d;
+  --status-reopened: #b89cff;
+  --status-reopened-bg: #251a44;
+
+  --state-pass: #6fd9a0;
+  --state-fail: #ff9c94;
+  --state-warning: #f5c451;
+  --state-neutral: #98a2b3;
+
+  --shadow-floating: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-inter), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 22px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

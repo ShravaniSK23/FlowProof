@@ -10,7 +10,7 @@ This document breaks FlowProof development into nine sequential, manageable phas
 
 ## Progress Summary
 
-- [ ] **Phase 1:** Monorepo Setup, Database Foundation & Design System Shell
+- [x] **Phase 1:** Monorepo Setup, Database Foundation & Design System Shell
 - [ ] **Phase 2:** Authentication, Projects, Memberships & RBAC
 - [ ] **Phase 3:** Secure ZIP/JSON Upload, Extraction & Validation
 - [ ] **Phase 4:** Field Mapping, Normalisation & Transaction Correlation
@@ -28,40 +28,40 @@ This document breaks FlowProof development into nine sequential, manageable phas
 Establish the monorepo workspace, resolve open MVP configuration defaults, configure PostgreSQL with Prisma, wire up the Express backend and Next.js frontend skeletons, and set up the base design tokens, typography, and testing harness.
 
 ### Main Tasks
-- [ ] **Finalise open MVP defaults (for SAD alignment):**
-  - [ ] Choose authentication session mechanism (JWT with protections or secure server-side sessions).
-  - [ ] Choose open-source local PDF generation library (compatible with Node.js/TypeScript and no external API).
-  - [ ] Set default upload limits (max ZIP size, max archive entries, max decompressed size, max record count per NFR-01).
-  - [ ] Confirm severity scale (`Low`, `Medium`, `High`, `Critical`), default delayed-event threshold, and default retention periods.
-- [ ] **Initialise monorepo structure:**
-  - [ ] Create root `package.json` workspaces for `frontend/`, `backend/`, and `shared/`.
-  - [ ] Create `.gitignore` (excluding `node_modules`, build artifacts, `.env`, `backend/uploads/`, `backend/reports/`), `.env.example`, and `README.md`.
-  - [ ] Configure TypeScript strict mode (`tsconfig.json`) and shared linting/formatting rules across workspaces.
-- [ ] **Set up `shared/` package:**
-  - [ ] Create `shared/types/`, `shared/constants/` (severity levels, issue statuses, role definitions), and `shared/validation/`.
-- [ ] **Set up `backend/` foundation:**
-  - [ ] Configure Express.js + TypeScript (`src/app.ts`, `src/server.ts`).
-  - [ ] Implement `src/config/env.ts` (startup environment variable validation) and `src/config/database.ts`.
-  - [ ] Implement centralised `src/middleware/error-handler.ts` (safe errors, no stack trace or secret leakage) and `/api/health` endpoint.
-  - [ ] Configure PostgreSQL via `docker-compose.yml` (DB service for local dev) and initialise Prisma (`backend/prisma/schema.prisma`) with initial database connection verified.
-- [ ] **Set up `frontend/` foundation & Design System tokens:**
-  - [ ] Configure Next.js, React, TypeScript, and Tailwind CSS.
-  - [ ] Configure self-hosted `Inter` and `JetBrains Mono` fonts via `next/font` in `src/app/layout.tsx` and install `lucide-react`.
-  - [ ] Define light and dark theme CSS variables in `src/app/globals.css` and map tokens in `tailwind.config.ts` (`Design.md` §3–4).
-  - [ ] Create `src/services/api-client.ts` and foundational `src/components/ui/` primitives (`Button`, `Badge`, `Card`, `Input`, `Select`, `Table`, `Dialog`, `Toast`, `EmptyState`).
-- [ ] **Set up test runners:**
-  - [ ] Configure Vitest and Supertest in `backend/` (and Vitest in `shared/`/`frontend/` as needed) with `backend/tests/unit/`, `backend/tests/integration/`, and `backend/tests/fixtures/`.
+- [x] **Finalise open MVP defaults (for SAD alignment):**
+  - [x] Choose authentication session mechanism (JWT with protections or secure server-side sessions).
+  - [x] Choose open-source local PDF generation library (compatible with Node.js/TypeScript and no external API).
+  - [x] Set default upload limits (max ZIP size, max archive entries, max decompressed size, max record count per NFR-01).
+  - [x] Confirm severity scale (`Low`, `Medium`, `High`, `Critical`), default delayed-event threshold, and default retention periods.
+- [x] **Initialise monorepo structure:**
+  - [x] Create root `package.json` workspaces for `frontend/`, `backend/`, and `shared/`.
+  - [x] Create `.gitignore` (excluding `node_modules`, build artifacts, `.env`, `backend/uploads/`, `backend/reports/`), `.env.example`, and `README.md`.
+  - [x] Configure TypeScript strict mode (`tsconfig.json`) and shared linting/formatting rules across workspaces.
+- [x] **Set up `shared/` package:**
+  - [x] Create `shared/types/`, `shared/constants/` (severity levels, issue statuses, role definitions), and `shared/validation/`.
+- [x] **Set up `backend/` foundation:**
+  - [x] Configure Express.js + TypeScript (`src/app.ts`, `src/server.ts`).
+  - [x] Implement `src/config/env.ts` (startup environment variable validation) and `src/config/database.ts`.
+  - [x] Implement centralised `src/middleware/error-handler.ts` (safe errors, no stack trace or secret leakage) and `/api/health` endpoint.
+  - [x] Configure PostgreSQL via `docker-compose.yml` (DB service for local dev) and initialise Prisma (`backend/prisma/schema.prisma`) with initial database connection verified.
+- [x] **Set up `frontend/` foundation & Design System tokens:**
+  - [x] Configure Next.js, React, TypeScript, and Tailwind CSS.
+  - [x] Configure self-hosted `Inter` and `JetBrains Mono` fonts via `next/font` in `src/app/layout.tsx` and install `lucide-react`.
+  - [x] Define light and dark theme CSS variables in `src/app/globals.css` and map tokens in `tailwind.config.ts` (`Design.md` §3–4).
+  - [x] Create `src/services/api-client.ts` and foundational `src/components/ui/` primitives (`Button`, `Badge`, `Card`, `Input`, `Select`, `Table`, `Dialog`, `Toast`, `EmptyState`).
+- [x] **Set up test runners:**
+  - [x] Configure Vitest and Supertest in `backend/` (and Vitest in `shared/`/`frontend/` as needed) with `backend/tests/unit/`, `backend/tests/integration/`, and `backend/tests/fixtures/`.
 
 ### Testing Requirements
-- [ ] Unit test for `env.ts` configuration validation (valid config passes; missing required variables fail cleanly).
-- [ ] Supertest integration test for `GET /api/health` and centralised error handler formatting (verifying internal errors do not leak stack traces).
-- [ ] Verify TypeScript type checks (`tsc --noEmit`) pass across `shared/`, `backend/`, and `frontend/`.
+- [x] Unit test for `env.ts` configuration validation (valid config passes; missing required variables fail cleanly).
+- [x] Supertest integration test for `GET /api/health` and centralised error handler formatting (verifying internal errors do not leak stack traces).
+- [x] Verify TypeScript type checks (`tsc --noEmit`) pass across `shared/`, `backend/`, and `frontend/`.
 
 ### Completion Criteria
-- [ ] Monorepo builds cleanly and TypeScript strict checks pass in all workspaces.
-- [ ] PostgreSQL starts via Docker Compose and Prisma connects without error.
-- [ ] Backend `/api/health` responds with `200 OK` and frontend renders a themed placeholder shell with self-hosted fonts and base UI components.
-- [ ] Baseline Vitest + Supertest tests execute and pass.
+- [x] Monorepo builds cleanly and TypeScript strict checks pass in all workspaces.
+- [x] PostgreSQL starts via Docker Compose and Prisma connects without error.
+- [x] Backend `/api/health` responds with `200 OK` and frontend renders a themed placeholder shell with self-hosted fonts and base UI components.
+- [x] Baseline Vitest + Supertest tests execute and pass.
 
 ---
 

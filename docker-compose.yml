@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: flowproof-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: flowproof
+      POSTGRES_PASSWORD: flowproof_dev_password
+      POSTGRES_DB: flowproof
+    ports:
+      - "5433:5432"
+    volumes:
+      - flowproof_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flowproof -d flowproof"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  flowproof_pgdata:
