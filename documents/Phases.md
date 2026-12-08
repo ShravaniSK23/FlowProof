@@ -13,7 +13,7 @@ This document breaks FlowProof development into nine sequential, manageable phas
 - [x] **Phase 1:** Monorepo Setup, Database Foundation & Design System Shell
 - [x] **Phase 2:** Authentication, Projects, Memberships & RBAC
 - [x] **Phase 3:** Secure ZIP/JSON Upload, Extraction & Validation
-- [ ] **Phase 4:** Field Mapping, Normalisation & Transaction Correlation
+- [x] **Phase 4:** Field Mapping, Normalisation & Transaction Correlation
 - [ ] **Phase 5:** Integrity Rules & Transaction Integrity Engine
 - [ ] **Phase 6:** Data-Driven Failure Simulation Engine
 - [ ] **Phase 7:** Transaction Timeline & Evidence Explorer
@@ -151,32 +151,32 @@ Enable `Developer`+ users to upload ZIP archives (or individual JSON files) safe
 Transform heterogeneous service JSON payloads into canonical normalised transaction records stored in PostgreSQL, and correlate related records across arbitrary user-defined services into unified transaction groups.
 
 ### Main Tasks
-- [ ] **Database schema & migration:**
-  - [ ] Add `transaction_records` table to `prisma/schema.prisma` (storing canonical fields: `transaction_id`, `event_id`, `service_name`, `event_type`, `status`, `amount`, `currency`, `timestamp`, plus raw source metadata/payload reference and `project_id`/`dataset_id`/`source_file_id` foreign keys and indexes).
-  - [ ] Generate and apply Prisma migration.
-- [ ] **Data Processing Engine — Part 2 (`engines/data-processing/`):**
-  - [ ] Implement `field-mapper.ts`: map user-configured source fields and service names (supporting `field_mapping.json` and interactive mapping, without hardcoding fixed service names) to canonical fields (`FR-IN-04`), plus auto-suggestion of likely matches.
-  - [ ] Implement `normalizer.ts`: normalise mapped records into standard types (ISO timestamps, consistent numeric/decimal currency handling, trimmed identifiers) and validate canonical structure (`FR-IN-05`).
-- [ ] **Correlation Engine (`engines/correlation/correlation-engine.ts`):**
-  - [ ] Correlate normalised records across services by `transaction_id` and configured identifiers (`FR-INT-01`).
-  - [ ] Group records per transaction, order events chronologically, and identify uncorrelatable records or missing correlation keys with clear diagnostic errors (`PRD.md` §7.6).
-- [ ] **Persistence & API (`modules/datasets/`, `modules/transactions/`):**
-  - [ ] Persist normalised `transaction_records` in PostgreSQL inside a database transaction using batching (avoiding unbounded memory loads).
-  - [ ] Add endpoints to submit/save field mappings, preview normalised records, and query correlated transaction summaries for a dataset.
-- [ ] **Frontend field mapping UI (`projects/[projectId]/upload/` step 3):**
-  - [ ] Build two-column field mapper ("Your field" → "FlowProof field") with auto-suggested matches and a 3-record normalised preview (`Design.md` §9.5).
+- [x] **Database schema & migration:**
+  - [x] Add `transaction_records` table to `prisma/schema.prisma` (storing canonical fields: `transaction_id`, `event_id`, `service_name`, `event_type`, `status`, `amount`, `currency`, `timestamp`, plus raw source metadata/payload reference and `project_id`/`dataset_id`/`source_file_id` foreign keys and indexes).
+  - [x] Generate and apply Prisma migration.
+- [x] **Data Processing Engine — Part 2 (`engines/data-processing/`):**
+  - [x] Implement `field-mapper.ts`: map user-configured source fields and service names (supporting `field_mapping.json` and interactive mapping, without hardcoding fixed service names) to canonical fields (`FR-IN-04`), plus auto-suggestion of likely matches.
+  - [x] Implement `normalizer.ts`: normalise mapped records into standard types (ISO timestamps, consistent numeric/decimal currency handling, trimmed identifiers) and validate canonical structure (`FR-IN-05`).
+- [x] **Correlation Engine (`engines/correlation/correlation-engine.ts`):**
+  - [x] Correlate normalised records across services by `transaction_id` and configured identifiers (`FR-INT-01`).
+  - [x] Group records per transaction, order events chronologically, and identify uncorrelatable records or missing correlation keys with clear diagnostic errors (`PRD.md` §7.6).
+- [x] **Persistence & API (`modules/datasets/`, `modules/transactions/`):**
+  - [x] Persist normalised `transaction_records` in PostgreSQL inside a database transaction using batching (avoiding unbounded memory loads).
+  - [x] Add endpoints to submit/save field mappings, preview normalised records, and query correlated transaction summaries for a dataset.
+- [x] **Frontend field mapping UI (`projects/[projectId]/upload/` step 3):**
+  - [x] Build two-column field mapper ("Your field" → "FlowProof field") with auto-suggested matches and a 3-record normalised preview (`Design.md` §9.5).
 
 ### Testing Requirements
-- [ ] Unit tests for `field-mapper.ts` (custom field names, nested/renamed fields, arbitrary service names, auto-suggestion).
-- [ ] Unit tests for `normalizer.ts` (timestamp/amount normalisation, optional fields such as order events without `amount`).
-- [ ] Unit tests for `correlation-engine.ts` (linking records across 2+ services, handling partial transactions, reporting uncorrelatable records).
-- [ ] Supertest integration tests verifying mapped/normalised records persist accurately in `transaction_records` and remain scoped to the authorised project.
+- [x] Unit tests for `field-mapper.ts` (custom field names, nested/renamed fields, arbitrary service names, auto-suggestion).
+- [x] Unit tests for `normalizer.ts` (timestamp/amount normalisation, optional fields such as order events without `amount`).
+- [x] Unit tests for `correlation-engine.ts` (linking records across 2+ services, handling partial transactions, reporting uncorrelatable records).
+- [x] Supertest integration tests verifying mapped/normalised records persist accurately in `transaction_records` and remain scoped to the authorised project.
 
 ### Completion Criteria
-- [ ] User datasets with custom field and service names can be mapped, normalised, and stored in PostgreSQL.
-- [ ] Correlation engine deterministically groups multi-service records by transaction ID and flags uncorrelatable datasets clearly.
-- [ ] Frontend step 3 displays auto-suggested mappings and a live preview of normalised records.
-- [ ] All field-mapping, normalisation, correlation, and persistence tests pass.
+- [x] User datasets with custom field and service names can be mapped, normalised, and stored in PostgreSQL.
+- [x] Correlation engine deterministically groups multi-service records by transaction ID and flags uncorrelatable datasets clearly.
+- [x] Frontend step 3 displays auto-suggested mappings and a live preview of normalised records.
+- [x] All field-mapping, normalisation, correlation, and persistence tests pass.
 
 ---
 

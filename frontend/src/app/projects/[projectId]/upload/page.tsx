@@ -13,6 +13,7 @@ import {
 import {
   hasProjectPermission,
   type ApiErrorDetail,
+  type DatasetNormalisationResult,
   type DatasetSummary,
   type ProjectSummary,
 } from '@flowproof/shared';
@@ -37,6 +38,7 @@ import {
   formatBytes,
   UploadDropzone,
 } from '@/components/upload/UploadDropzone';
+import { FieldMapperStep } from '@/components/upload/FieldMapperStep';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/cn';
 import {
@@ -44,14 +46,6 @@ import {
   datasetsApi,
   projectsApi,
 } from '@/services/api-client';
-
-const UPLOAD_STEPS = [
-  { id: 1, label: 'Upload', active: true },
-  { id: 2, label: 'Validate', active: true },
-  { id: 3, label: 'Map fields', active: false },
-  { id: 4, label: 'Configure rules', active: false },
-  { id: 5, label: 'Run', active: false },
-] as const;
 
 export default function ProjectUploadPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -63,6 +57,11 @@ export default function ProjectUploadPage() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const [activeMappingDataset, setActiveMappingDataset] =
+    useState<DatasetSummary | null>(null);
+  const [normalisationResult, setNormalisationResult] =
+    useState<DatasetNormalisationResult | null>(null);
 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [datasetName, setDatasetName] = useState('');
@@ -190,7 +189,13 @@ export default function ProjectUploadPage() {
         aria-label="Upload workflow steps"
         className="mb-6 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface px-4 py-3 text-[13px]"
       >
-        {UPLOAD_STEPS.map((step, idx) => (
+        {[
+          { id: 1, label: 'Upload', active: !activeMappingDataset },
+          { id: 2, label: 'Validate', active: !activeMappingDataset },
+          { id: 3, label: 'Map fields', active: Boolean(activeMappingDataset) },
+          { id: 4, label: 'Configure rules', active: false },
+          { id: 5, label: 'Run', active: false },
+        ].map((step, idx, arr) => (
           <div key={step.id} className="flex items-center gap-2">
             <span
               className={cn(
@@ -209,7 +214,7 @@ export default function ProjectUploadPage() {
             >
               {step.label}
             </span>
-            {idx < UPLOAD_STEPS.length - 1 ? (
+            {idx < arr.length - 1 ? (
               <ChevronRight
                 size={14}
                 strokeWidth={1.75}
@@ -226,6 +231,23 @@ export default function ProjectUploadPage() {
           icon={<OctagonAlert size={22} strokeWidth={1.75} />}
           title="Upload restricted to Developer role or higher"
           description="Your current project role is Viewer (read-only). Contact a Project Owner or Admin to upload datasets."
+        />
+      ) : activeMappingDataset ? (
+        <FieldMapperStep
+          projectId={project.id}
+          datasetId={activeMappingDataset.id}
+          datasetName={activeMappingDataset.name}
+          defaultCurrency={project.currency}
+          onBack={() => setActiveMappingDataset(null)}
+          onNormalised={(result) => {
+            setNormalisationResult(result);
+            setDatasets((prev) =>
+              prev.map((d) =>
+                d.id === result.dataset.id ? result.dataset : d,
+              ),
+            );
+            setActiveMappingDataset(null);
+          }}
         />
       ) : (
         <div className="flex flex-col gap-6">
@@ -338,9 +360,17 @@ export default function ProjectUploadPage() {
                     Validation passed — {latestDataset.name}
                   </CardTitle>
                 </div>
-                <Badge className="bg-status-resolved-bg text-status-resolved">
-                  {latestDataset.recordCount} records validated
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-status-resolved-bg text-status-resolved">
+                    {latestDataset.recordCount} records validated
+                  </Badge>
+                  <Button
+                    size="sm"
+                    onClick={() => setActiveMappingDataset(latestDataset)}
+                  >
+                    Continue to Step 3: Map fields
+                  </Button>
+                </div>
               </CardHeader>
 
               {latestDataset.warnings.length > 0 ? (
@@ -406,6 +436,50 @@ export default function ProjectUploadPage() {
               ) : null}
             </Card>
           ) : null}
+
+          {normalisationResult ? (
+            <Card className="border-brand-600/50">
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <CheckCircle2
+                    size={18}
+                    strokeWidth={1.75}
+                    className="text-state-pass"
+                    aria-hidden="true"
+                  />
+                  <CardTitle>
+                    Normalised &amp; correlated —{' '}
+                    {normalisationResult.dataset.name}
+                  </CardTitle>
+                </div>
+                <Badge className="bg-brand-50 text-brand-600">
+                  {normalisationResult.normalisedCount} records stored
+                </Badge>
+              </CardHeader>
+              <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-3">
+                <div className="rounded-control border border-border bg-bg p-3">
+                  <p className="text-muted">Correlated transactions</p>
+                  <p className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums">
+                    {normalisationResult.correlation.totalTransactions}
+                  </p>
+                </div>
+                <div className="rounded-control border border-border bg-bg p-3">
+                  <p className="text-muted">Cross-service matches</p>
+                  <p className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums">
+                    {normalisationResult.correlation.crossServiceTransactions}
+                  </p>
+                </div>
+                <div className="rounded-control border border-border bg-bg p-3">
+                  <p className="text-muted">Services detected</p>
+                  <p className="mt-0.5 font-mono text-[13px] text-text">
+                    {normalisationResult.correlation.servicesDetected.join(
+                      ', ',
+                    ) || '—'}
+                  </p>
+                </div>
+              </div>
+            </Card>
+          ) : null}
         </div>
       )}
 
@@ -431,6 +505,11 @@ export default function ProjectUploadPage() {
                   <TableHeaderCell>Size</TableHeaderCell>
                   <TableHeaderCell>Status</TableHeaderCell>
                   <TableHeaderCell>Uploaded</TableHeaderCell>
+                  {canUpload ? (
+                    <TableHeaderCell className="text-right">
+                      Action
+                    </TableHeaderCell>
+                  ) : null}
                 </tr>
               </TableHead>
               <tbody>
@@ -459,6 +538,19 @@ export default function ProjectUploadPage() {
                     <TableCell className="font-mono text-[12px] text-muted tabular-nums">
                       {new Date(ds.createdAt).toLocaleString()}
                     </TableCell>
+                    {canUpload ? (
+                      <TableCell className="text-right">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setActiveMappingDataset(ds)}
+                        >
+                          {ds.status === 'NORMALISED'
+                            ? 'Remap fields'
+                            : 'Map fields'}
+                        </Button>
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </tbody>

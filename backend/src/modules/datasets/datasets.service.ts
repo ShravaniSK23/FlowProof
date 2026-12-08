@@ -2,8 +2,12 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  DatasetFieldMapping,
+  DatasetMappingPreview,
+  DatasetNormalisationResult,
   DatasetStatus,
   DatasetSummary,
+  NormalisedTransactionRecord,
   SourceFileKind,
   SourceFileSummary,
   ValidationIssue,
@@ -12,6 +16,15 @@ import { MVP_DEFAULTS } from '@flowproof/shared';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { getEnv } from '../../config/env';
+import { correlateTransactions } from '../../engines/correlation/correlation-engine';
+import {
+  buildDefaultMappingForFiles,
+  mapRecordFields,
+  parseFieldMappingFileJson,
+  suggestFieldMappings,
+} from '../../engines/data-processing/field-mapper';
+import { parseJsonBuffer } from '../../engines/data-processing/json-parser';
+import { normalizeRecords } from '../../engines/data-processing/normalizer';
 import {
   extractZipBuffer,
   ZipSecurityError,
@@ -23,6 +36,7 @@ import {
 } from '../../middleware/error-handler';
 import {
   cleanupStagingFiles,
+  readDatasetSourceFileBuffer,
   removeDatasetStorage,
   saveDatasetFiles,
 } from '../../storage/upload-storage';
@@ -361,4 +375,319 @@ export async function getDatasetById(
   }
 
   return mapDataset(row);
+}
+
+const BATCH_INSERT_SIZE = 1000;
+
+async function resolveInitialMapping(
+  dataset: {
+    fieldMappingConfig: unknown;
+    sourceFiles: Array<{
+      id: string;
+      filename: string;
+      serviceName: string | null;
+      fileKind: string;
+      recordCount: number;
+      detectedFields: string[];
+      storagePath: string | null;
+    }>;
+  },
+  overrideMapping?: DatasetFieldMapping,
+): Promise<DatasetFieldMapping> {
+  const datasetFiles = dataset.sourceFiles.filter(
+    (sf) => sf.fileKind === 'DATASET',
+  );
+
+  if (
+    overrideMapping &&
+    ((overrideMapping.services &&
+      Object.keys(overrideMapping.services).length > 0) ||
+      (overrideMapping.global && Object.keys(overrideMapping.global).length > 0))
+  ) {
+    return buildDefaultMappingForFiles(datasetFiles, overrideMapping);
+  }
+
+  if (
+    dataset.fieldMappingConfig &&
+    typeof dataset.fieldMappingConfig === 'object' &&
+    !Array.isArray(dataset.fieldMappingConfig)
+  ) {
+    return buildDefaultMappingForFiles(
+      datasetFiles,
+      dataset.fieldMappingConfig as DatasetFieldMapping,
+    );
+  }
+
+  const mappingFile = dataset.sourceFiles.find(
+    (sf) => sf.fileKind === 'FIELD_MAPPING' && sf.storagePath,
+  );
+  if (mappingFile?.storagePath) {
+    const buf = await readDatasetSourceFileBuffer(mappingFile.storagePath);
+    const parsed = parseJsonBuffer(mappingFile.filename, buf);
+    if (
+      parsed.ok &&
+      typeof parsed.data === 'object' &&
+      parsed.data !== null &&
+      !Array.isArray(parsed.data)
+    ) {
+      const parsedMap = parseFieldMappingFileJson(
+        parsed.data as Record<string, unknown>,
+      );
+      return buildDefaultMappingForFiles(datasetFiles, parsedMap);
+    }
+  }
+
+  return buildDefaultMappingForFiles(datasetFiles);
+}
+
+export async function getFieldMappingPreview(
+  projectId: string,
+  datasetId: string,
+  overrideMapping?: DatasetFieldMapping,
+  defaultCurrency?: string,
+): Promise<DatasetMappingPreview> {
+  const dataset = await prisma.dataset.findFirst({
+    where: { id: datasetId, projectId },
+    include: {
+      project: { select: { currency: true } },
+      sourceFiles: { orderBy: { filename: 'asc' } },
+    },
+  });
+
+  if (!dataset) {
+    throw new NotFoundError('Dataset not found.');
+  }
+
+  const datasetFiles = dataset.sourceFiles.filter(
+    (sf) => sf.fileKind === 'DATASET',
+  );
+  const effectiveMapping = await resolveInitialMapping(dataset, overrideMapping);
+  const currencyFallback = defaultCurrency ?? dataset.project.currency;
+
+  // Gather up to 3 sample records across dataset files for preview
+  const sampleInputs: Array<{
+    rawRecord: Record<string, unknown>;
+    mapped: ReturnType<typeof mapRecordFields>;
+    sourceFilename: string;
+    sourceFileId: string;
+    recordIndex: number;
+  }> = [];
+
+  for (const sf of datasetFiles) {
+    if (sampleInputs.length >= 3) break;
+    if (!sf.storagePath) continue;
+
+    const buf = await readDatasetSourceFileBuffer(sf.storagePath);
+    const parsed = parseJsonBuffer(sf.filename, buf);
+    if (!parsed.ok || !Array.isArray(parsed.data)) continue;
+
+    const needed = 3 - sampleInputs.length;
+    for (let i = 0; i < Math.min(parsed.data.length, needed); i += 1) {
+      const raw = parsed.data[i];
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+        continue;
+      }
+      const rawObj = raw as Record<string, unknown>;
+      sampleInputs.push({
+        rawRecord: rawObj,
+        mapped: mapRecordFields(rawObj, {
+          sourceFilename: sf.filename,
+          defaultServiceName: sf.serviceName,
+          mapping: effectiveMapping,
+        }),
+        sourceFilename: sf.filename,
+        sourceFileId: sf.id,
+        recordIndex: i,
+      });
+    }
+  }
+
+  const normalisedPreview = normalizeRecords(sampleInputs, {
+    defaultCurrency: currencyFallback,
+  });
+
+  return {
+    datasetId: dataset.id,
+    files: datasetFiles.map((sf) => ({
+      sourceFileId: sf.id,
+      filename: sf.filename,
+      serviceName:
+        effectiveMapping.services?.[sf.filename]?.serviceName ??
+        sf.serviceName ??
+        sf.filename.replace(/\.json$/i, ''),
+      recordCount: sf.recordCount,
+      detectedFields: sf.detectedFields,
+      suggestions: suggestFieldMappings(sf.detectedFields),
+    })),
+    mapping: effectiveMapping,
+    previewRecords: normalisedPreview.records,
+    errors: normalisedPreview.errors,
+  };
+}
+
+export async function normaliseAndPersistDataset(
+  projectId: string,
+  datasetId: string,
+  userId: string,
+  overrideMapping?: DatasetFieldMapping,
+  defaultCurrency?: string,
+): Promise<DatasetNormalisationResult> {
+  const dataset = await prisma.dataset.findFirst({
+    where: { id: datasetId, projectId },
+    include: {
+      project: { select: { currency: true } },
+      sourceFiles: { orderBy: { filename: 'asc' } },
+    },
+  });
+
+  if (!dataset) {
+    throw new NotFoundError('Dataset not found.');
+  }
+
+  const datasetFiles = dataset.sourceFiles.filter(
+    (sf) => sf.fileKind === 'DATASET',
+  );
+  if (datasetFiles.length === 0) {
+    throw new ValidationError('Dataset has no transaction source files.');
+  }
+
+  const effectiveMapping = await resolveInitialMapping(dataset, overrideMapping);
+  const currencyFallback = defaultCurrency ?? dataset.project.currency;
+
+  const allNormalised: NormalisedTransactionRecord[] = [];
+  const allErrors: ValidationIssue[] = [];
+
+  for (const sf of datasetFiles) {
+    if (!sf.storagePath) continue;
+    const buf = await readDatasetSourceFileBuffer(sf.storagePath);
+    const parsed = parseJsonBuffer(sf.filename, buf);
+    if (!parsed.ok || !Array.isArray(parsed.data)) {
+      allErrors.push({
+        severity: 'error',
+        code: 'INVALID_DATASET_STRUCTURE',
+        file: sf.filename,
+        message: `Stored source file "${sf.filename}" could not be parsed as an array.`,
+      });
+      continue;
+    }
+
+    const fileInputs = parsed.data
+      .map((raw, idx) => {
+        if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+          return null;
+        }
+        const rawObj = raw as Record<string, unknown>;
+        return {
+          rawRecord: rawObj,
+          mapped: mapRecordFields(rawObj, {
+            sourceFilename: sf.filename,
+            defaultServiceName: sf.serviceName,
+            mapping: effectiveMapping,
+          }),
+          sourceFilename: sf.filename,
+          sourceFileId: sf.id,
+          recordIndex: idx,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const normalised = normalizeRecords(fileInputs, {
+      defaultCurrency: currencyFallback,
+    });
+    allErrors.push(...normalised.errors);
+    allNormalised.push(...normalised.records);
+  }
+
+  if (allErrors.length > 0) {
+    throw new ValidationError(
+      'Normalisation failed due to mapping or data errors.',
+      allErrors.map((e) => ({
+        file: e.file,
+        field: e.field,
+        message: e.message,
+      })),
+    );
+  }
+
+  const correlation = correlateTransactions(allNormalised);
+  if (correlation.uncorrelatableRecords.length > 0) {
+    throw new ValidationError(
+      correlation.diagnosticMessage ??
+        'Some records could not be correlated.',
+      correlation.uncorrelatableRecords.map((u) => ({
+        field: 'transaction_id',
+        message: `${u.serviceName} record #${u.recordIndex + 1}: ${u.reason}`,
+      })),
+    );
+  }
+
+  const updatedDataset = await prisma.$transaction(async (tx) => {
+    await tx.transactionRecord.deleteMany({
+      where: { datasetId: dataset.id, projectId },
+    });
+
+    for (let i = 0; i < allNormalised.length; i += BATCH_INSERT_SIZE) {
+      const batch = allNormalised.slice(i, i + BATCH_INSERT_SIZE);
+      await tx.transactionRecord.createMany({
+        data: batch.map((rec) => ({
+          projectId,
+          datasetId: dataset.id,
+          sourceFileId: rec.sourceFileId!,
+          recordIndex: rec.recordIndex,
+          transactionId: rec.transaction_id,
+          eventId: rec.event_id ?? null,
+          serviceName: rec.service_name,
+          eventType: rec.event_type,
+          status: rec.status,
+          amount: rec.amount !== undefined ? rec.amount : null,
+          currency: rec.currency ?? null,
+          timestamp: new Date(rec.timestamp),
+          rawPayload: rec.rawPayload as unknown as Prisma.InputJsonValue,
+        })),
+      });
+    }
+
+    const updated = await tx.dataset.update({
+      where: { id: dataset.id },
+      data: {
+        status: 'NORMALISED',
+        recordCount: allNormalised.length,
+        fieldMappingConfig: effectiveMapping as unknown as Prisma.InputJsonValue,
+      },
+      include: {
+        sourceFiles: { orderBy: { filename: 'asc' } },
+      },
+    });
+
+    await tx.auditEvent.create({
+      data: {
+        projectId,
+        actorId: userId,
+        action: 'DATASET_NORMALISED',
+        targetType: 'DATASET',
+        targetId: dataset.id,
+        metadata: {
+          normalisedCount: allNormalised.length,
+          totalTransactions: correlation.totalTransactions,
+          crossServiceTransactions: correlation.crossServiceTransactions,
+          servicesDetected: correlation.servicesDetected,
+        },
+      },
+    });
+
+    return updated;
+  });
+
+  return {
+    dataset: mapDataset(updatedDataset),
+    normalisedCount: allNormalised.length,
+    correlation: {
+      totalTransactions: correlation.totalTransactions,
+      crossServiceTransactions: correlation.crossServiceTransactions,
+      singleServiceTransactions: correlation.singleServiceTransactions,
+      uncorrelatableRecords: correlation.uncorrelatableRecords.length,
+      canCorrelate: correlation.canCorrelate,
+      servicesDetected: correlation.servicesDetected,
+    },
+  };
 }

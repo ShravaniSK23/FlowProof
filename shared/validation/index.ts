@@ -168,3 +168,33 @@ export const failureScenariosFileSchema = z.union([
     scenarios: z.array(failureScenarioFileItemSchema),
   }),
 ]);
+
+export const canonicalFieldEnum = z.enum([
+  'transaction_id',
+  'event_id',
+  'service_name',
+  'event_type',
+  'status',
+  'amount',
+  'currency',
+  'timestamp',
+]);
+
+export const partialCanonicalFieldMapSchema = z
+  .record(canonicalFieldEnum, z.string().trim().min(1))
+  .default({});
+
+export const serviceFieldMappingConfigSchema = z.object({
+  serviceName: z.string().trim().min(1).max(80).optional(),
+  fields: partialCanonicalFieldMapSchema,
+});
+
+export const datasetFieldMappingSchema = z.object({
+  global: partialCanonicalFieldMapSchema.optional(),
+  services: z.record(z.string().trim().min(1), serviceFieldMappingConfigSchema).optional(),
+});
+
+export const applyFieldMappingRequestSchema = z.object({
+  mapping: datasetFieldMappingSchema.default({}),
+  defaultCurrency: z.string().trim().toUpperCase().min(1).max(10).optional(),
+});

@@ -170,3 +170,66 @@ export interface DatasetSummary {
   updatedAt: string;
   sourceFiles?: SourceFileSummary[];
 }
+
+export interface ServiceFieldMappingConfig {
+  serviceName?: string;
+  fields: Partial<Record<CanonicalFieldName, string>>;
+}
+
+export interface DatasetFieldMapping {
+  global?: Partial<Record<CanonicalFieldName, string>>;
+  services?: Record<string, ServiceFieldMappingConfig>;
+}
+
+export interface SuggestedFieldMapping {
+  sourceField: string;
+  suggestedCanonical: CanonicalFieldName | null;
+  confidence: 'exact' | 'alias' | 'none';
+}
+
+export interface NormalisedTransactionRecord extends CanonicalTransactionRecord {
+  id?: string;
+  projectId?: string;
+  datasetId?: string;
+  sourceFileId?: string;
+  recordIndex: number;
+  rawPayload: Record<string, unknown>;
+}
+
+export interface DatasetMappingPreview {
+  datasetId: string;
+  files: Array<{
+    sourceFileId: string;
+    filename: string;
+    serviceName: string;
+    recordCount: number;
+    detectedFields: string[];
+    suggestions: SuggestedFieldMapping[];
+  }>;
+  mapping: DatasetFieldMapping;
+  previewRecords: NormalisedTransactionRecord[];
+  errors: ValidationIssue[];
+}
+
+export interface CorrelatedTransactionSummary {
+  transactionId: string;
+  services: string[];
+  eventCount: number;
+  firstTimestamp: string;
+  lastTimestamp: string;
+  statuses: string[];
+  isCrossService: boolean;
+}
+
+export interface DatasetNormalisationResult {
+  dataset: DatasetSummary;
+  normalisedCount: number;
+  correlation: {
+    totalTransactions: number;
+    crossServiceTransactions: number;
+    singleServiceTransactions: number;
+    uncorrelatableRecords: number;
+    canCorrelate: boolean;
+    servicesDetected: string[];
+  };
+}

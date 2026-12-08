@@ -9,6 +9,7 @@ import { authRouter } from './modules/auth/auth.routes';
 import { datasetsRouter } from './modules/datasets/datasets.routes';
 import { membershipsRouter } from './modules/memberships/memberships.routes';
 import { projectsRouter } from './modules/projects/projects.routes';
+import { transactionsRouter } from './modules/transactions/transactions.routes';
 import { usersRouter } from './modules/users/users.routes';
 
 export interface CreateAppOptions {
@@ -52,6 +53,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/projects', projectsRouter);
   app.use('/api/projects/:projectId/members', membershipsRouter);
   app.use('/api/projects/:projectId/datasets', datasetsRouter);
+  app.use('/api/projects/:projectId/transactions', transactionsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

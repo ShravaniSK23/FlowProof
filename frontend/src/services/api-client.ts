@@ -1,8 +1,13 @@
 import type {
   ApiErrorResponse,
   AuthResponse,
+  CorrelatedTransactionSummary,
+  DatasetFieldMapping,
+  DatasetMappingPreview,
+  DatasetNormalisationResult,
   DatasetSummary,
   HealthCheckResponse,
+  NormalisedTransactionRecord,
   ProjectEnvironment,
   ProjectMember,
   ProjectSummary,
@@ -213,5 +218,76 @@ export const datasetsApi = {
         body: formData,
       },
     );
+  },
+  getMappingPreview(projectId: string, datasetId: string) {
+    return apiRequest<DatasetMappingPreview>(
+      `/projects/${projectId}/datasets/${datasetId}/mapping-preview`,
+      { method: 'GET' },
+    );
+  },
+  previewMapping(
+    projectId: string,
+    datasetId: string,
+    mapping: DatasetFieldMapping,
+    defaultCurrency?: string,
+  ) {
+    return apiRequest<DatasetMappingPreview>(
+      `/projects/${projectId}/datasets/${datasetId}/mapping-preview`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ mapping, defaultCurrency }),
+      },
+    );
+  },
+  normalise(
+    projectId: string,
+    datasetId: string,
+    mapping: DatasetFieldMapping,
+    defaultCurrency?: string,
+  ) {
+    return apiRequest<DatasetNormalisationResult>(
+      `/projects/${projectId}/datasets/${datasetId}/normalise`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ mapping, defaultCurrency }),
+      },
+    );
+  },
+};
+
+export const transactionsApi = {
+  list(
+    projectId: string,
+    params?: { datasetId?: string; page?: number; limit?: number },
+  ) {
+    const query = new URLSearchParams();
+    if (params?.datasetId) query.set('datasetId', params.datasetId);
+    if (params?.page) query.set('page', String(params.page));
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return apiRequest<{
+      items: NormalisedTransactionRecord[];
+      total: number;
+      page: number;
+      limit: number;
+    }>(`/projects/${projectId}/transactions${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+    });
+  },
+  correlated(projectId: string, datasetId?: string) {
+    const qs = datasetId ? `?datasetId=${encodeURIComponent(datasetId)}` : '';
+    return apiRequest<{
+      items: CorrelatedTransactionSummary[];
+      total: number;
+      metrics: {
+        totalTransactions: number;
+        crossServiceTransactions: number;
+        singleServiceTransactions: number;
+        servicesDetected: string[];
+        canCorrelate: boolean;
+      };
+    }>(`/projects/${projectId}/transactions/correlated${qs}`, {
+      method: 'GET',
+    });
   },
 };

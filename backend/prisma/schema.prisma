@@ -63,11 +63,12 @@ model Project {
   createdAt           DateTime           @default(now()) @map("created_at")
   updatedAt           DateTime           @updatedAt @map("updated_at")
 
-  createdBy   User                @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  memberships ProjectMembership[]
-  datasets    Dataset[]
-  sourceFiles SourceFile[]
-  auditEvents AuditEvent[]
+  createdBy          User                @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  memberships        ProjectMembership[]
+  datasets           Dataset[]
+  sourceFiles        SourceFile[]
+  transactionRecords TransactionRecord[]
+  auditEvents        AuditEvent[]
 
   @@index([createdById])
   @@map("projects")
@@ -120,13 +121,15 @@ model Dataset {
   totalSizeBytes    Int           @map("total_size_bytes")
   fileCount         Int           @map("file_count")
   recordCount       Int           @default(0) @map("record_count")
-  validationSummary Json?         @map("validation_summary")
-  createdAt         DateTime      @default(now()) @map("created_at")
-  updatedAt         DateTime      @updatedAt @map("updated_at")
+  validationSummary  Json?         @map("validation_summary")
+  fieldMappingConfig Json?         @map("field_mapping_config")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
 
-  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  uploadedBy  User         @relation("DatasetUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
-  sourceFiles SourceFile[]
+  project            Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy         User                @relation("DatasetUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  sourceFiles        SourceFile[]
+  transactionRecords TransactionRecord[]
 
   @@index([projectId, createdAt])
   @@index([uploadedById])
@@ -148,10 +151,39 @@ model SourceFile {
   validationErrors Json?          @map("validation_errors")
   createdAt        DateTime       @default(now()) @map("created_at")
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  dataset Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  project            Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dataset            Dataset             @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  transactionRecords TransactionRecord[]
 
   @@index([datasetId])
   @@index([projectId])
   @@map("source_files")
+}
+
+model TransactionRecord {
+  id            String   @id @default(uuid())
+  projectId     String   @map("project_id")
+  datasetId     String   @map("dataset_id")
+  sourceFileId  String   @map("source_file_id")
+  recordIndex   Int      @map("record_index")
+  transactionId String   @map("transaction_id")
+  eventId       String?  @map("event_id")
+  serviceName   String   @map("service_name")
+  eventType     String   @map("event_type")
+  status        String
+  amount        Decimal? @db.Decimal(18, 4)
+  currency      String?
+  timestamp     DateTime
+  rawPayload    Json     @map("raw_payload")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dataset    Dataset    @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  sourceFile SourceFile @relation(fields: [sourceFileId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, datasetId])
+  @@index([projectId, transactionId])
+  @@index([datasetId, transactionId])
+  @@index([sourceFileId])
+  @@map("transaction_records")
 }

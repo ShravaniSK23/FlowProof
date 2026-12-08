@@ -90,6 +90,13 @@ export async function saveDatasetFiles(
   };
 }
 
+export async function readDatasetSourceFileBuffer(
+  relativeStoragePath: string,
+): Promise<Buffer> {
+  const fullPath = resolveContainedPath(getUploadsRoot(), relativeStoragePath);
+  return fs.promises.readFile(fullPath);
+}
+
 export async function removeDatasetStorage(
   projectId: string,
   datasetId: string,

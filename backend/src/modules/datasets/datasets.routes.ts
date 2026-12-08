@@ -1,12 +1,18 @@
 import { Router, type Request, type Response } from 'express';
-import { uuidParamSchema } from '@flowproof/shared';
+import {
+  applyFieldMappingRequestSchema,
+  uuidParamSchema,
+} from '@flowproof/shared';
 import { authenticate } from '../../middleware/authenticate';
 import { requireProjectPermission } from '../../middleware/authorize';
 import { ValidationError } from '../../middleware/error-handler';
 import { handleDatasetUpload } from '../../middleware/upload-limits';
+import { validateBody } from '../../middleware/validate';
 import {
   getDatasetById,
+  getFieldMappingPreview,
   listDatasets,
+  normaliseAndPersistDataset,
   processAndCreateDataset,
 } from './datasets.service';
 
@@ -95,6 +101,82 @@ datasetsRouter.post(
       });
 
       res.status(201).json({ dataset });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+datasetsRouter.get(
+  '/:datasetId/mapping-preview',
+  requireProjectPermission('PROJECT_READ'),
+  async (req: Request, res: Response, next) => {
+    try {
+      const parsedId = uuidParamSchema.safeParse(req.params.datasetId);
+      if (!parsedId.success) {
+        throw new ValidationError('Invalid dataset identifier.', [
+          { field: 'datasetId', message: 'Must be a valid UUID' },
+        ]);
+      }
+
+      const preview = await getFieldMappingPreview(
+        req.projectMembership!.projectId,
+        parsedId.data,
+      );
+      res.status(200).json(preview);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+datasetsRouter.post(
+  '/:datasetId/mapping-preview',
+  requireProjectPermission('DATASET_UPLOAD'),
+  validateBody(applyFieldMappingRequestSchema),
+  async (req: Request, res: Response, next) => {
+    try {
+      const parsedId = uuidParamSchema.safeParse(req.params.datasetId);
+      if (!parsedId.success) {
+        throw new ValidationError('Invalid dataset identifier.', [
+          { field: 'datasetId', message: 'Must be a valid UUID' },
+        ]);
+      }
+
+      const preview = await getFieldMappingPreview(
+        req.projectMembership!.projectId,
+        parsedId.data,
+        req.body.mapping,
+        req.body.defaultCurrency,
+      );
+      res.status(200).json(preview);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+datasetsRouter.post(
+  '/:datasetId/normalise',
+  requireProjectPermission('DATASET_UPLOAD'),
+  validateBody(applyFieldMappingRequestSchema),
+  async (req: Request, res: Response, next) => {
+    try {
+      const parsedId = uuidParamSchema.safeParse(req.params.datasetId);
+      if (!parsedId.success) {
+        throw new ValidationError('Invalid dataset identifier.', [
+          { field: 'datasetId', message: 'Must be a valid UUID' },
+        ]);
+      }
+
+      const result = await normaliseAndPersistDataset(
+        req.projectMembership!.projectId,
+        parsedId.data,
+        req.authUser!.id,
+        req.body.mapping,
+        req.body.defaultCurrency,
+      );
+      res.status(200).json(result);
     } catch (err) {
       next(err);
     }
