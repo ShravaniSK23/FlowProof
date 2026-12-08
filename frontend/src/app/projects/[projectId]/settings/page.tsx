@@ -15,6 +15,7 @@ import {
   type UserRole,
 } from '@flowproof/shared';
 import { AppShell } from '@/components/projects/AppShell';
+import { RulesManager } from '@/components/rules/RulesManager';
 import {
   Badge,
   Button,
@@ -39,7 +40,7 @@ import {
   projectsApi,
 } from '@/services/api-client';
 
-type SettingsTab = 'general' | 'members';
+type SettingsTab = 'general' | 'members' | 'rules';
 
 export default function ProjectSettingsPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -251,6 +252,13 @@ export default function ProjectSettingsPage() {
           Members ({members.length})
         </Button>
         <Button
+          variant={tab === 'rules' ? 'primary' : 'ghost'}
+          size="sm"
+          onClick={() => setTab('rules')}
+        >
+          Rules
+        </Button>
+        <Button
           variant={tab === 'general' ? 'primary' : 'ghost'}
           size="sm"
           onClick={() => setTab('general')}
@@ -259,7 +267,9 @@ export default function ProjectSettingsPage() {
         </Button>
       </div>
 
-      {tab === 'members' ? (
+      {tab === 'rules' ? (
+        <RulesManager projectId={project.id} role={project.role} />
+      ) : tab === 'members' ? (
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader>

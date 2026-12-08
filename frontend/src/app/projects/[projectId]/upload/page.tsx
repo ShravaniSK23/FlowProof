@@ -9,15 +9,18 @@ import {
   ChevronRight,
   Database,
   OctagonAlert,
+  Play,
 } from 'lucide-react';
 import {
   hasProjectPermission,
+  type AnalysisRunSummary,
   type ApiErrorDetail,
   type DatasetNormalisationResult,
   type DatasetSummary,
   type ProjectSummary,
 } from '@flowproof/shared';
 import { AppShell } from '@/components/projects/AppShell';
+import { RulesManager } from '@/components/rules/RulesManager';
 import {
   Badge,
   Button,
@@ -42,6 +45,7 @@ import { FieldMapperStep } from '@/components/upload/FieldMapperStep';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/cn';
 import {
+  analysisApi,
   ApiClientError,
   datasetsApi,
   projectsApi,
@@ -62,6 +66,15 @@ export default function ProjectUploadPage() {
     useState<DatasetSummary | null>(null);
   const [normalisationResult, setNormalisationResult] =
     useState<DatasetNormalisationResult | null>(null);
+  const [rulesStepDataset, setRulesStepDataset] =
+    useState<DatasetSummary | null>(null);
+  const [selectedRuleIds, setSelectedRuleIds] = useState<string[] | undefined>(
+    undefined,
+  );
+  const [runningAnalysis, setRunningAnalysis] = useState(false);
+  const [completedRun, setCompletedRun] = useState<AnalysisRunSummary | null>(
+    null,
+  );
 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [datasetName, setDatasetName] = useState('');
@@ -143,6 +156,31 @@ export default function ProjectUploadPage() {
     }
   };
 
+  const handleRunStep5Analysis = async () => {
+    if (!project || !rulesStepDataset) return;
+    setRunningAnalysis(true);
+    try {
+      const res = await analysisApi.run(project.id, {
+        datasetId: rulesStepDataset.id,
+        ruleIds: selectedRuleIds,
+      });
+      setCompletedRun(res.run);
+      addToast(
+        'success',
+        `Integrity analysis completed: ${res.run.issuesFound} issue(s) found.`,
+      );
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to execute integrity analysis.',
+      );
+    } finally {
+      setRunningAnalysis(false);
+    }
+  };
+
   if (authLoading || loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-bg text-[14px] text-muted">
@@ -190,11 +228,31 @@ export default function ProjectUploadPage() {
         className="mb-6 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface px-4 py-3 text-[13px]"
       >
         {[
-          { id: 1, label: 'Upload', active: !activeMappingDataset },
-          { id: 2, label: 'Validate', active: !activeMappingDataset },
-          { id: 3, label: 'Map fields', active: Boolean(activeMappingDataset) },
-          { id: 4, label: 'Configure rules', active: false },
-          { id: 5, label: 'Run', active: false },
+          {
+            id: 1,
+            label: 'Upload',
+            active: !activeMappingDataset && !rulesStepDataset,
+          },
+          {
+            id: 2,
+            label: 'Validate',
+            active: !activeMappingDataset && !rulesStepDataset,
+          },
+          {
+            id: 3,
+            label: 'Map fields',
+            active: Boolean(activeMappingDataset),
+          },
+          {
+            id: 4,
+            label: 'Configure rules',
+            active: Boolean(rulesStepDataset) && !completedRun,
+          },
+          {
+            id: 5,
+            label: 'Run',
+            active: Boolean(rulesStepDataset),
+          },
         ].map((step, idx, arr) => (
           <div key={step.id} className="flex items-center gap-2">
             <span
@@ -232,6 +290,78 @@ export default function ProjectUploadPage() {
           title="Upload restricted to Developer role or higher"
           description="Your current project role is Viewer (read-only). Contact a Project Owner or Admin to upload datasets."
         />
+      ) : rulesStepDataset ? (
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-[18px] font-semibold text-text">
+                Step 4 &amp; 5 — Configure rules &amp; run analysis (
+                {rulesStepDataset.name})
+              </h2>
+              <p className="text-[13px] text-muted">
+                Select or configure rules, then run deterministic integrity
+                checks on {rulesStepDataset.recordCount} normalised records.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setRulesStepDataset(null);
+                  setCompletedRun(null);
+                }}
+              >
+                Back to datasets
+              </Button>
+              <Button
+                disabled={runningAnalysis}
+                onClick={() => void handleRunStep5Analysis()}
+              >
+                <Play size={15} strokeWidth={1.75} />
+                <span>
+                  {runningAnalysis
+                    ? 'Running analysis...'
+                    : 'Run integrity analysis'}
+                </span>
+              </Button>
+            </div>
+          </div>
+
+          {completedRun ? (
+            <Card className="border-status-resolved/60">
+              <CardHeader>
+                <CardTitle>
+                  Analysis complete — {completedRun.issuesFound} issue(s)
+                  detected
+                </CardTitle>
+                <Link
+                  href={`/projects/${project.id}/analysis?runId=${completedRun.id}`}
+                >
+                  <Button size="sm">Inspect run results</Button>
+                </Link>
+              </CardHeader>
+              <p className="text-[13px] text-muted">
+                Checked {completedRun.totalTransactions} transactions across{' '}
+                {completedRun.checksPerformed} rule evaluations (
+                {completedRun.checksPassed} passed, {completedRun.checksFailed}{' '}
+                failed).
+              </p>
+            </Card>
+          ) : null}
+
+          <RulesManager
+            projectId={project.id}
+            role={project.role}
+            selectableForRun
+            selectedRuleIds={selectedRuleIds}
+            onSelectedRuleIdsChange={setSelectedRuleIds}
+            servicesHint={
+              normalisationResult?.correlation.servicesDetected ??
+              project.workflow
+            }
+          />
+        </div>
       ) : activeMappingDataset ? (
         <FieldMapperStep
           projectId={project.id}
@@ -247,6 +377,8 @@ export default function ProjectUploadPage() {
               ),
             );
             setActiveMappingDataset(null);
+            setRulesStepDataset(result.dataset);
+            setCompletedRun(null);
           }}
         />
       ) : (
@@ -540,15 +672,28 @@ export default function ProjectUploadPage() {
                     </TableCell>
                     {canUpload ? (
                       <TableCell className="text-right">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setActiveMappingDataset(ds)}
-                        >
-                          {ds.status === 'NORMALISED'
-                            ? 'Remap fields'
-                            : 'Map fields'}
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setActiveMappingDataset(ds)}
+                          >
+                            {ds.status === 'NORMALISED'
+                              ? 'Remap fields'
+                              : 'Map fields'}
+                          </Button>
+                          {ds.status === 'NORMALISED' ? (
+                            <Button
+                              size="sm"
+                              onClick={() => {
+                                setRulesStepDataset(ds);
+                                setCompletedRun(null);
+                              }}
+                            >
+                              Run checks
+                            </Button>
+                          ) : null}
+                        </div>
                       </TableCell>
                     ) : null}
                   </TableRow>

@@ -198,3 +198,100 @@ export const applyFieldMappingRequestSchema = z.object({
   mapping: datasetFieldMappingSchema.default({}),
   defaultCurrency: z.string().trim().toUpperCase().min(1).max(10).optional(),
 });
+
+export const ruleConditionTypeSchema = z.enum([
+  'PREDEFINED',
+  'REQUIRED',
+  'UNIQUE',
+  'COMPARE',
+  'SEQUENCE_DELAY',
+]);
+
+export const ruleOperatorSchema = z.enum([
+  'EQUALS',
+  'NOT_EQUALS',
+  'GREATER_THAN',
+  'LESS_THAN',
+  'REQUIRED',
+  'UNIQUE',
+]);
+
+export const issueCategorySchema = z.enum([
+  'DUPLICATE_LEDGER_ENTRY',
+  'MISSING_LEDGER_RECORD',
+  'AMOUNT_MISMATCH',
+  'STATUS_INCONSISTENCY',
+  'MISSING_ORDER',
+  'DUPLICATE_WEBHOOK',
+  'UNEXPECTED_SEQUENCE',
+  'DELAYED_EVENT',
+  'REFUND_INCONSISTENCY',
+  'CUSTOM_RULE_VIOLATION',
+]);
+
+export const createIntegrityRuleSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Rule name is required').max(120),
+    description: z.string().trim().max(500).optional(),
+    category: issueCategorySchema.default('CUSTOM_RULE_VIOLATION'),
+    conditionType: z
+      .enum(['REQUIRED', 'UNIQUE', 'COMPARE', 'SEQUENCE_DELAY'])
+      .default('COMPARE'),
+    enabled: z.boolean().default(true),
+    severity: severityLevelSchema.default('HIGH'),
+    sourceService: z.string().trim().min(1, 'Source service is required').max(80),
+    targetService: z.string().trim().max(80).optional(),
+    sourceField: z.string().trim().max(80).optional(),
+    targetField: z.string().trim().max(80).optional(),
+    operator: ruleOperatorSchema.default('EQUALS'),
+    thresholdSeconds: z.coerce.number().int().min(1).max(86400).optional(),
+    expectedBehavior: z.string().trim().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.conditionType === 'COMPARE') {
+      if (!data.targetService) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['targetService'],
+          message: 'Target service is required for comparison rules.',
+        });
+      }
+      if (!data.sourceField || !data.targetField) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['sourceField'],
+          message: 'Source and target fields are required for comparison rules.',
+        });
+      }
+    }
+    if (data.conditionType === 'SEQUENCE_DELAY' && !data.targetService) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['targetService'],
+        message: 'Target service is required for sequence/delay rules.',
+      });
+    }
+  });
+
+export const updateIntegrityRuleSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    description: z.string().trim().max(500).nullable().optional(),
+    enabled: z.boolean().optional(),
+    severity: severityLevelSchema.optional(),
+    sourceService: z.string().trim().min(1).max(80).optional(),
+    targetService: z.string().trim().min(1).max(80).nullable().optional(),
+    sourceField: z.string().trim().min(1).max(80).nullable().optional(),
+    targetField: z.string().trim().min(1).max(80).nullable().optional(),
+    operator: ruleOperatorSchema.optional(),
+    thresholdSeconds: z.coerce.number().int().min(1).max(86400).nullable().optional(),
+    expectedBehavior: z.string().trim().max(500).nullable().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided to update a rule.',
+  });
+
+export const runAnalysisRequestSchema = z.object({
+  datasetId: z.string().uuid('datasetId must be a valid UUID'),
+  ruleIds: z.array(z.string().uuid()).optional(),
+});

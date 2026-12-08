@@ -33,6 +33,8 @@ function mapProjectSummary(
     updatedAt: Date;
   },
   role: UserRole,
+  openIssuesCount = 0,
+  lastRunAt: Date | null = null,
 ): ProjectSummary {
   return {
     id: project.id,
@@ -44,8 +46,8 @@ function mapProjectSummary(
     zipRetentionDays: project.zipRetentionDays,
     recordRetentionDays: project.recordRetentionDays,
     role,
-    openIssuesCount: 0,
-    lastRunAt: null,
+    openIssuesCount,
+    lastRunAt: lastRunAt ? lastRunAt.toISOString() : null,
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
   };
@@ -60,8 +62,39 @@ export async function listProjectsForUser(
     orderBy: { project: { updatedAt: 'desc' } },
   });
 
+  if (memberships.length === 0) return [];
+
+  const projectIds = memberships.map((m) => m.projectId);
+  const [issueCounts, latestRuns] = await Promise.all([
+    prisma.issue.groupBy({
+      by: ['projectId'],
+      where: {
+        projectId: { in: projectIds },
+        status: { in: ['OPEN', 'UNDER_INVESTIGATION', 'REOPENED'] },
+      },
+      _count: { _all: true },
+    }),
+    prisma.analysisRun.groupBy({
+      by: ['projectId'],
+      where: { projectId: { in: projectIds } },
+      _max: { createdAt: true },
+    }),
+  ]);
+
+  const countMap = new Map(
+    issueCounts.map((c) => [c.projectId, c._count._all]),
+  );
+  const lastRunMap = new Map(
+    latestRuns.map((r) => [r.projectId, r._max.createdAt]),
+  );
+
   return memberships.map((membership) =>
-    mapProjectSummary(membership.project, membership.role as UserRole),
+    mapProjectSummary(
+      membership.project,
+      membership.role as UserRole,
+      countMap.get(membership.projectId) ?? 0,
+      lastRunMap.get(membership.projectId) ?? null,
+    ),
   );
 }
 
@@ -115,15 +148,31 @@ export async function getProjectForMember(
   projectId: string,
   role: UserRole,
 ): Promise<ProjectSummary> {
-  const project = await prisma.project.findUnique({
-    where: { id: projectId },
-  });
+  const [project, openIssuesCount, latestRun] = await Promise.all([
+    prisma.project.findUnique({ where: { id: projectId } }),
+    prisma.issue.count({
+      where: {
+        projectId,
+        status: { in: ['OPEN', 'UNDER_INVESTIGATION', 'REOPENED'] },
+      },
+    }),
+    prisma.analysisRun.findFirst({
+      where: { projectId },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    }),
+  ]);
 
   if (!project) {
     throw new NotFoundError('Project not found.');
   }
 
-  return mapProjectSummary(project, role);
+  return mapProjectSummary(
+    project,
+    role,
+    openIssuesCount,
+    latestRun?.createdAt ?? null,
+  );
 }
 
 export async function updateProject(

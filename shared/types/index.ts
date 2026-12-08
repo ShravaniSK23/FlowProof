@@ -233,3 +233,108 @@ export interface DatasetNormalisationResult {
     servicesDetected: string[];
   };
 }
+
+export type RuleConditionType =
+  | 'PREDEFINED'
+  | 'REQUIRED'
+  | 'UNIQUE'
+  | 'COMPARE'
+  | 'SEQUENCE_DELAY';
+
+export type IssueCategory =
+  | 'DUPLICATE_LEDGER_ENTRY'
+  | 'MISSING_LEDGER_RECORD'
+  | 'AMOUNT_MISMATCH'
+  | 'STATUS_INCONSISTENCY'
+  | 'MISSING_ORDER'
+  | 'DUPLICATE_WEBHOOK'
+  | 'UNEXPECTED_SEQUENCE'
+  | 'DELAYED_EVENT'
+  | 'REFUND_INCONSISTENCY'
+  | 'CUSTOM_RULE_VIOLATION';
+
+export type RunStatus = 'COMPLETED' | 'FAILED';
+
+export interface IntegrityRuleConfig {
+  id: string;
+  projectId: string;
+  ruleKey: string;
+  name: string;
+  description: string | null;
+  category: IssueCategory;
+  conditionType: RuleConditionType;
+  isPredefined: boolean;
+  enabled: boolean;
+  severity: SeverityLevel;
+  sourceService: string | null;
+  targetService: string | null;
+  sourceField: string | null;
+  targetField: string | null;
+  operator: RuleOperator | null;
+  thresholdSeconds: number | null;
+  expectedBehavior: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EvidenceItem {
+  id: string;
+  transactionRecordId: string | null;
+  serviceName: string;
+  violatingFields: string[];
+  recordSnapshot: Record<string, unknown>;
+}
+
+export interface DetectedIssueSummary {
+  id: string;
+  issueCode: string;
+  projectId: string;
+  analysisRunId: string;
+  ruleId: string | null;
+  ruleKey: string;
+  transactionId: string;
+  affectedServices: string[];
+  category: IssueCategory;
+  severity: SeverityLevel;
+  status: IssueStatus;
+  title: string;
+  description: string;
+  expectedBehavior: string;
+  actualBehavior: string;
+  detectedAt: string;
+  resolvedAt: string | null;
+  evidence?: EvidenceItem[];
+}
+
+export interface AnalysisRunSummary {
+  id: string;
+  projectId: string;
+  datasetId: string;
+  datasetName?: string;
+  status: RunStatus;
+  totalRecords: number;
+  totalTransactions: number;
+  checksPerformed: number;
+  checksPassed: number;
+  checksFailed: number;
+  inconclusiveChecks: number;
+  issuesFound: number;
+  createdAt: string;
+  issues?: DetectedIssueSummary[];
+  verification?: {
+    autoResolvedCount: number;
+    reopenedCount: number;
+  };
+}
+
+export interface ProjectOverviewStats {
+  transactionsAnalysed: number;
+  checksPerformed: number;
+  checksPassed: number;
+  checksFailed: number;
+  openIssues: number;
+  issuesBySeverity: Array<{ severity: SeverityLevel; label: string; count: number }>;
+  issuesByCategory: Array<{ category: IssueCategory; label: string; count: number }>;
+  recentRuns: AnalysisRunSummary[];
+}

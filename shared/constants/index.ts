@@ -1,5 +1,6 @@
 import type {
   CanonicalFieldName,
+  IssueCategory,
   IssueStatus,
   ProjectEnvironment,
   ProjectPermission,
@@ -63,6 +64,41 @@ export function hasProjectPermission(
 }
 
 export const AUTH_COOKIE_NAME = 'flowproof_token';
+
+export const ISSUE_CATEGORIES: readonly IssueCategory[] = [
+  'DUPLICATE_LEDGER_ENTRY',
+  'MISSING_LEDGER_RECORD',
+  'AMOUNT_MISMATCH',
+  'STATUS_INCONSISTENCY',
+  'MISSING_ORDER',
+  'DUPLICATE_WEBHOOK',
+  'UNEXPECTED_SEQUENCE',
+  'DELAYED_EVENT',
+  'REFUND_INCONSISTENCY',
+  'CUSTOM_RULE_VIOLATION',
+] as const;
+
+export const ISSUE_CATEGORY_LABELS: Record<IssueCategory, string> = {
+  DUPLICATE_LEDGER_ENTRY: 'Duplicate ledger',
+  MISSING_LEDGER_RECORD: 'Missing ledger',
+  AMOUNT_MISMATCH: 'Amount mismatch',
+  STATUS_INCONSISTENCY: 'Status mismatch',
+  MISSING_ORDER: 'Missing order',
+  DUPLICATE_WEBHOOK: 'Duplicate webhook',
+  UNEXPECTED_SEQUENCE: 'Event sequence',
+  DELAYED_EVENT: 'Delayed event',
+  REFUND_INCONSISTENCY: 'Refund mismatch',
+  CUSTOM_RULE_VIOLATION: 'Custom rule',
+};
+
+export const CHART_CATEGORICAL_PALETTE = [
+  '#2F5BEA',
+  '#0E9F8E',
+  '#E08A00',
+  '#8B5CF6',
+  '#D6457A',
+  '#64748B',
+] as const;
 
 export const PROJECT_ENVIRONMENTS: readonly ProjectEnvironment[] = [
   'DEVELOPMENT',

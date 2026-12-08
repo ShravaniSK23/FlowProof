@@ -14,7 +14,7 @@ This document breaks FlowProof development into nine sequential, manageable phas
 - [x] **Phase 2:** Authentication, Projects, Memberships & RBAC
 - [x] **Phase 3:** Secure ZIP/JSON Upload, Extraction & Validation
 - [x] **Phase 4:** Field Mapping, Normalisation & Transaction Correlation
-- [ ] **Phase 5:** Integrity Rules & Transaction Integrity Engine
+- [x] **Phase 5:** Integrity Rules & Transaction Integrity Engine
 - [ ] **Phase 6:** Data-Driven Failure Simulation Engine
 - [ ] **Phase 7:** Transaction Timeline & Evidence Explorer
 - [ ] **Phase 8:** Investigation Workflow, Reports, Audit History & Data Retention
@@ -186,46 +186,46 @@ Transform heterogeneous service JSON payloads into canonical normalised transact
 Build FlowProof's core deterministic Transaction Integrity Engine, predefined and configurable rules, severity calculation, evidence builder, Mode A analysis execution, and re-run verification loop.
 
 ### Main Tasks
-- [ ] **Database schema & migration:**
-  - [ ] Add `integrity_rules`, `analysis_runs`, `issues`, and `evidence` tables to `prisma/schema.prisma`.
-  - [ ] Generate and apply Prisma migration.
-- [ ] **Integrity Engine (`engines/integrity/`) & Evidence Engine (`engines/evidence/`):**
-  - [ ] Implement `predefined-rules.ts` covering all MVP checks (`PRD.md` §6.1, `FR-INT-02`–`FR-INT-07`):
-    - [ ] Duplicate ledger entry (same payment credited > 1 time).
-    - [ ] Missing ledger record (payment succeeded, no ledger entry).
-    - [ ] Amount mismatch (payment amount differs from ledger/other service amount).
-    - [ ] Status inconsistency (e.g., payment succeeded, order pending or failed).
-    - [ ] Missing order record (payment exists, no order record).
-    - [ ] Duplicate webhook (same webhook event recorded > 1 time).
-    - [ ] Unexpected event sequence & delayed event beyond configured time threshold.
-    - [ ] Refund inconsistency (refund in payment records, missing/mismatched in ledger).
-  - [ ] Implement `rule-evaluator.ts`: deterministic, code-free structured evaluation supporting source/target services, compared fields, operators (`equals`, `not_equals`, `gt`, `lt`, etc.), required/unique conditions, and time thresholds (`FR-RULE-03`). Explicitly distinguish confirmed violations from inconclusive checks (`Rules.md` §8). Never execute user-supplied code/expressions.
-  - [ ] Implement `severity-calculator.ts`: configurable severity classification (`Low`, `Medium`, `High`, `Critical`) with clear rationale.
-  - [ ] Implement `integrity-engine.ts`: accept structured input (`projectId`, `datasetId`, `records`, `rules`) with zero Express/UI dependency (`Architecture.md` §4.3) and produce deterministic results (`FR-INT-09`).
-  - [ ] Implement `evidence-builder.ts`: link each detected issue to its supporting `transaction_records`, rule ID, expected behaviour, and actual behaviour (`FR-INT-08`).
-- [ ] **Rules & Analysis API (`modules/rules/`, `modules/analysis/`):**
-  - [ ] Implement `/api/projects/:projectId/rules` CRUD (predefined defaults seeding per project, enable/disable, configure parameters/severity, Zod validation before execution).
-  - [ ] Implement `/api/projects/:projectId/analysis` to execute Mode A Integrity Analysis on a dataset, persist `analysis_runs`, `issues`, `evidence`, and `audit_events` atomically.
-  - [ ] Implement re-run verification logic (`FR-RPT-04`, `PRD.md` §8.2): compare new run findings against prior issues and mark resolved or transition previously resolved issues to `Reopened` if they reappear.
-- [ ] **Frontend rules, analysis trigger & project overview:**
-  - [ ] Complete Upload steps 4 & 5 (`Configure rules` toggles + `Rule builder` form, `Run analysis` trigger).
-  - [ ] Build `Settings > Rules` management tab (`Design.md` §9.10).
-  - [ ] Build `/projects/[projectId]` Overview dashboard (`Design.md` §9.4): stat cards, Recharts "Issues by severity" and "Issues by category" bar charts, and "Recent runs" table.
-  - [ ] Build `/projects/[projectId]/analysis` run history and run summary view.
+- [x] **Database schema & migration:**
+  - [x] Add `integrity_rules`, `analysis_runs`, `issues`, and `evidence` tables to `prisma/schema.prisma`.
+  - [x] Generate and apply Prisma migration.
+- [x] **Integrity Engine (`engines/integrity/`) & Evidence Engine (`engines/evidence/`):**
+  - [x] Implement `predefined-rules.ts` covering all MVP checks (`PRD.md` §6.1, `FR-INT-02`–`FR-INT-07`):
+    - [x] Duplicate ledger entry (same payment credited > 1 time).
+    - [x] Missing ledger record (payment succeeded, no ledger entry).
+    - [x] Amount mismatch (payment amount differs from ledger/other service amount).
+    - [x] Status inconsistency (e.g., payment succeeded, order pending or failed).
+    - [x] Missing order record (payment exists, no order record).
+    - [x] Duplicate webhook (same webhook event recorded > 1 time).
+    - [x] Unexpected event sequence & delayed event beyond configured time threshold.
+    - [x] Refund inconsistency (refund in payment records, missing/mismatched in ledger).
+  - [x] Implement `rule-evaluator.ts`: deterministic, code-free structured evaluation supporting source/target services, compared fields, operators (`equals`, `not_equals`, `gt`, `lt`, etc.), required/unique conditions, and time thresholds (`FR-RULE-03`). Explicitly distinguish confirmed violations from inconclusive checks (`Rules.md` §8). Never execute user-supplied code/expressions.
+  - [x] Implement `severity-calculator.ts`: configurable severity classification (`Low`, `Medium`, `High`, `Critical`) with clear rationale.
+  - [x] Implement `integrity-engine.ts`: accept structured input (`projectId`, `datasetId`, `records`, `rules`) with zero Express/UI dependency (`Architecture.md` §4.3) and produce deterministic results (`FR-INT-09`).
+  - [x] Implement `evidence-builder.ts`: link each detected issue to its supporting `transaction_records`, rule ID, expected behaviour, and actual behaviour (`FR-INT-08`).
+- [x] **Rules & Analysis API (`modules/rules/`, `modules/analysis/`):**
+  - [x] Implement `/api/projects/:projectId/rules` CRUD (predefined defaults seeding per project, enable/disable, configure parameters/severity, Zod validation before execution).
+  - [x] Implement `/api/projects/:projectId/analysis` to execute Mode A Integrity Analysis on a dataset, persist `analysis_runs`, `issues`, `evidence`, and `audit_events` atomically.
+  - [x] Implement re-run verification logic (`FR-RPT-04`, `PRD.md` §8.2): compare new run findings against prior issues and mark resolved or transition previously resolved issues to `Reopened` if they reappear.
+- [x] **Frontend rules, analysis trigger & project overview:**
+  - [x] Complete Upload steps 4 & 5 (`Configure rules` toggles + `Rule builder` form, `Run analysis` trigger).
+  - [x] Build `Settings > Rules` management tab (`Design.md` §9.10).
+  - [x] Build `/projects/[projectId]` Overview dashboard (`Design.md` §9.4): stat cards, Recharts "Issues by severity" and "Issues by category" bar charts, and "Recent runs" table.
+  - [x] Build `/projects/[projectId]/analysis` run history and run summary view.
 
 ### Testing Requirements
-- [ ] Comprehensive Vitest unit tests in `backend/tests/unit/` covering:
-  - [ ] Valid, consistent multi-service dataset returns zero violations (`PRD.md` §13.1).
-  - [ ] Each of the 8 predefined violation scenarios (duplicate ledger, missing ledger, amount mismatch, status inconsistency, missing order, duplicate webhook, unexpected sequence/delayed event, refund inconsistency).
-  - [ ] Custom configurable rules (operators, conditions, time thresholds, invalid rule config rejection).
-  - [ ] Determinism check: identical inputs and rules yield identical issues and evidence across repeated runs.
-  - [ ] Evidence builder correctly links violating records and expected/actual descriptions.
-- [ ] Supertest integration tests for `/rules` and `/analysis` endpoints, atomic persistence, re-run verification (`Resolved` / `Reopened` transitions), and RBAC (`Admin`+ for rule config, `Developer`+ to run analysis, `Viewer` read-only).
+- [x] Comprehensive Vitest unit tests in `backend/tests/unit/` covering:
+  - [x] Valid, consistent multi-service dataset returns zero violations (`PRD.md` §13.1).
+  - [x] Each of the 8 predefined violation scenarios (duplicate ledger, missing ledger, amount mismatch, status inconsistency, missing order, duplicate webhook, unexpected sequence/delayed event, refund inconsistency).
+  - [x] Custom configurable rules (operators, conditions, time thresholds, invalid rule config rejection).
+  - [x] Determinism check: identical inputs and rules yield identical issues and evidence across repeated runs.
+  - [x] Evidence builder correctly links violating records and expected/actual descriptions.
+- [x] Supertest integration tests for `/rules` and `/analysis` endpoints, atomic persistence, re-run verification (`Resolved` / `Reopened` transitions), and RBAC (`Admin`+ for rule config, `Developer`+ to run analysis, `Viewer` read-only).
 
 ### Completion Criteria
-- [ ] Integrity engine runs standalone without Express/frontend and passes all unit tests.
-- [ ] Users can configure rules without writing code, trigger analysis, and view accurate metrics and charts on the project overview dashboard.
-- [ ] Re-running analysis against corrected data properly verifies and updates issue statuses.
+- [x] Integrity engine runs standalone without Express/frontend and passes all unit tests.
+- [x] Users can configure rules without writing code, trigger analysis, and view accurate metrics and charts on the project overview dashboard.
+- [x] Re-running analysis against corrected data properly verifies and updates issue statuses.
 
 ---
 

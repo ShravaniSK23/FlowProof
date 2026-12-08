@@ -34,6 +34,46 @@ enum SourceFileKind {
   DATASET
 }
 
+enum SeverityLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IssueStatus {
+  OPEN
+  UNDER_INVESTIGATION
+  RESOLVED
+  REOPENED
+}
+
+enum RuleConditionType {
+  PREDEFINED
+  REQUIRED
+  UNIQUE
+  COMPARE
+  SEQUENCE_DELAY
+}
+
+enum IssueCategory {
+  DUPLICATE_LEDGER_ENTRY
+  MISSING_LEDGER_RECORD
+  AMOUNT_MISMATCH
+  STATUS_INCONSISTENCY
+  MISSING_ORDER
+  DUPLICATE_WEBHOOK
+  UNEXPECTED_SEQUENCE
+  DELAYED_EVENT
+  REFUND_INCONSISTENCY
+  CUSTOM_RULE_VIOLATION
+}
+
+enum RunStatus {
+  COMPLETED
+  FAILED
+}
+
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -42,10 +82,11 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  createdProjects Project[]           @relation("ProjectCreator")
-  memberships     ProjectMembership[]
-  uploadedDatasets Dataset[]          @relation("DatasetUploader")
-  auditEvents     AuditEvent[]        @relation("AuditActor")
+  createdProjects  Project[]           @relation("ProjectCreator")
+  memberships      ProjectMembership[]
+  uploadedDatasets Dataset[]           @relation("DatasetUploader")
+  analysisRuns     AnalysisRun[]       @relation("AnalysisTrigger")
+  auditEvents      AuditEvent[]        @relation("AuditActor")
 
   @@map("users")
 }
@@ -68,6 +109,10 @@ model Project {
   datasets           Dataset[]
   sourceFiles        SourceFile[]
   transactionRecords TransactionRecord[]
+  integrityRules     IntegrityRule[]
+  analysisRuns       AnalysisRun[]
+  issues             Issue[]
+  evidence           Evidence[]
   auditEvents        AuditEvent[]
 
   @@index([createdById])
@@ -130,6 +175,7 @@ model Dataset {
   uploadedBy         User                @relation("DatasetUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
   sourceFiles        SourceFile[]
   transactionRecords TransactionRecord[]
+  analysisRuns       AnalysisRun[]
 
   @@index([projectId, createdAt])
   @@index([uploadedById])
@@ -180,10 +226,122 @@ model TransactionRecord {
   project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   dataset    Dataset    @relation(fields: [datasetId], references: [id], onDelete: Cascade)
   sourceFile SourceFile @relation(fields: [sourceFileId], references: [id], onDelete: Cascade)
+  evidence   Evidence[]
 
   @@index([projectId, datasetId])
   @@index([projectId, transactionId])
   @@index([datasetId, transactionId])
   @@index([sourceFileId])
   @@map("transaction_records")
+}
+
+model IntegrityRule {
+  id               String            @id @default(uuid())
+  projectId        String            @map("project_id")
+  ruleKey          String            @map("rule_key")
+  name             String
+  description      String?
+  category         IssueCategory
+  conditionType    RuleConditionType @map("condition_type")
+  isPredefined     Boolean           @default(false) @map("is_predefined")
+  enabled          Boolean           @default(true)
+  severity         SeverityLevel     @default(HIGH)
+  sourceService    String?           @map("source_service")
+  targetService    String?           @map("target_service")
+  sourceField      String?           @map("source_field")
+  targetField      String?           @map("target_field")
+  operator         String?
+  thresholdSeconds Int?              @map("threshold_seconds")
+  expectedBehavior String?           @map("expected_behavior")
+  config           Json?
+  version          Int               @default(1)
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issues  Issue[]
+
+  @@unique([projectId, ruleKey])
+  @@index([projectId])
+  @@map("integrity_rules")
+}
+
+model AnalysisRun {
+  id                 String    @id @default(uuid())
+  projectId          String    @map("project_id")
+  datasetId          String    @map("dataset_id")
+  triggeredById      String?   @map("triggered_by_id")
+  status             RunStatus @default(COMPLETED)
+  totalRecords       Int       @map("total_records")
+  totalTransactions  Int       @map("total_transactions")
+  checksPerformed    Int       @map("checks_performed")
+  checksPassed       Int       @map("checks_passed")
+  checksFailed       Int       @map("checks_failed")
+  inconclusiveChecks Int       @default(0) @map("inconclusive_checks")
+  issuesFound        Int       @map("issues_found")
+  ruleSnapshot       Json      @map("rule_snapshot")
+  errorMessage       String?   @map("error_message")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dataset     Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  triggeredBy User?   @relation("AnalysisTrigger", fields: [triggeredById], references: [id], onDelete: SetNull)
+  issues      Issue[]
+
+  @@index([projectId, createdAt])
+  @@index([datasetId])
+  @@map("analysis_runs")
+}
+
+model Issue {
+  id               String        @id @default(uuid())
+  issueCode        String        @map("issue_code")
+  projectId        String        @map("project_id")
+  analysisRunId    String        @map("analysis_run_id")
+  ruleId           String?       @map("rule_id")
+  ruleKey          String        @map("rule_key")
+  fingerprint      String
+  transactionId    String        @map("transaction_id")
+  affectedServices String[]      @map("affected_services")
+  category         IssueCategory
+  severity         SeverityLevel
+  status           IssueStatus   @default(OPEN)
+  title            String
+  description      String
+  expectedBehavior String        @map("expected_behavior")
+  actualBehavior   String        @map("actual_behavior")
+  detectedAt       DateTime      @default(now()) @map("detected_at")
+  resolvedAt       DateTime?     @map("resolved_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  project     Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  analysisRun AnalysisRun    @relation(fields: [analysisRunId], references: [id], onDelete: Cascade)
+  rule        IntegrityRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  evidence    Evidence[]
+
+  @@unique([projectId, issueCode])
+  @@index([projectId, status])
+  @@index([projectId, fingerprint])
+  @@index([analysisRunId])
+  @@index([projectId, transactionId])
+  @@map("issues")
+}
+
+model Evidence {
+  id                  String   @id @default(uuid())
+  projectId           String   @map("project_id")
+  issueId             String   @map("issue_id")
+  transactionRecordId String?  @map("transaction_record_id")
+  serviceName         String   @map("service_name")
+  violatingFields     String[] @map("violating_fields")
+  recordSnapshot      Json     @map("record_snapshot")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issue             Issue              @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  transactionRecord TransactionRecord? @relation(fields: [transactionRecordId], references: [id], onDelete: SetNull)
+
+  @@index([issueId])
+  @@index([projectId])
+  @@map("evidence")
 }

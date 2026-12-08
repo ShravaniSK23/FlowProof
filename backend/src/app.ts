@@ -5,10 +5,12 @@ import helmet from 'helmet';
 import type { HealthCheckResponse } from '@flowproof/shared';
 import { checkDatabaseConnection } from './config/database';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
+import { analysisRouter } from './modules/analysis/analysis.routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { datasetsRouter } from './modules/datasets/datasets.routes';
 import { membershipsRouter } from './modules/memberships/memberships.routes';
 import { projectsRouter } from './modules/projects/projects.routes';
+import { rulesRouter } from './modules/rules/rules.routes';
 import { transactionsRouter } from './modules/transactions/transactions.routes';
 import { usersRouter } from './modules/users/users.routes';
 
@@ -53,6 +55,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/projects', projectsRouter);
   app.use('/api/projects/:projectId/members', membershipsRouter);
   app.use('/api/projects/:projectId/datasets', datasetsRouter);
+  app.use('/api/projects/:projectId/rules', rulesRouter);
+  app.use('/api/projects/:projectId/analysis', analysisRouter);
   app.use('/api/projects/:projectId/transactions', transactionsRouter);
 
   app.use(notFoundHandler);

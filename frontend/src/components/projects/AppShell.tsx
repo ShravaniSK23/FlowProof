@@ -55,8 +55,7 @@ const NAV_ITEMS: readonly NavItem[] = [
     label: 'Analysis',
     href: (id) => `/projects/${id}/analysis`,
     icon: Activity,
-    implemented: false,
-    phaseNote: 'Available in Phase 5',
+    implemented: true,
   },
   {
     key: 'simulations',

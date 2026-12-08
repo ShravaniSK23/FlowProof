@@ -1,4 +1,5 @@
 import type {
+  AnalysisRunSummary,
   ApiErrorResponse,
   AuthResponse,
   CorrelatedTransactionSummary,
@@ -7,10 +8,15 @@ import type {
   DatasetNormalisationResult,
   DatasetSummary,
   HealthCheckResponse,
+  IntegrityRuleConfig,
+  IssueCategory,
   NormalisedTransactionRecord,
   ProjectEnvironment,
   ProjectMember,
+  ProjectOverviewStats,
   ProjectSummary,
+  RuleOperator,
+  SeverityLevel,
   UserRole,
 } from '@flowproof/shared';
 
@@ -289,5 +295,97 @@ export const transactionsApi = {
     }>(`/projects/${projectId}/transactions/correlated${qs}`, {
       method: 'GET',
     });
+  },
+};
+
+export interface CreateRulePayload {
+  name: string;
+  description?: string;
+  category?: IssueCategory;
+  conditionType: 'REQUIRED' | 'UNIQUE' | 'COMPARE' | 'SEQUENCE_DELAY';
+  enabled?: boolean;
+  severity: SeverityLevel;
+  sourceService: string;
+  targetService?: string;
+  sourceField?: string;
+  targetField?: string;
+  operator?: RuleOperator;
+  thresholdSeconds?: number;
+  expectedBehavior?: string;
+}
+
+export interface UpdateRulePayload {
+  name?: string;
+  description?: string | null;
+  enabled?: boolean;
+  severity?: SeverityLevel;
+  sourceService?: string;
+  targetService?: string | null;
+  sourceField?: string | null;
+  targetField?: string | null;
+  operator?: RuleOperator;
+  thresholdSeconds?: number | null;
+  expectedBehavior?: string | null;
+}
+
+export const rulesApi = {
+  list(projectId: string) {
+    return apiRequest<{ rules: IntegrityRuleConfig[] }>(
+      `/projects/${projectId}/rules`,
+      { method: 'GET' },
+    );
+  },
+  create(projectId: string, input: CreateRulePayload) {
+    return apiRequest<{ rule: IntegrityRuleConfig }>(
+      `/projects/${projectId}/rules`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+  },
+  update(projectId: string, ruleId: string, input: UpdateRulePayload) {
+    return apiRequest<{ rule: IntegrityRuleConfig }>(
+      `/projects/${projectId}/rules/${ruleId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+  },
+  remove(projectId: string, ruleId: string) {
+    return apiRequest<void>(`/projects/${projectId}/rules/${ruleId}`, {
+      method: 'DELETE',
+    });
+  },
+};
+
+export const analysisApi = {
+  overview(projectId: string) {
+    return apiRequest<ProjectOverviewStats>(
+      `/projects/${projectId}/analysis/overview`,
+      { method: 'GET' },
+    );
+  },
+  listRuns(projectId: string) {
+    return apiRequest<{ runs: AnalysisRunSummary[] }>(
+      `/projects/${projectId}/analysis`,
+      { method: 'GET' },
+    );
+  },
+  getRun(projectId: string, runId: string) {
+    return apiRequest<{ run: AnalysisRunSummary }>(
+      `/projects/${projectId}/analysis/${runId}`,
+      { method: 'GET' },
+    );
+  },
+  run(projectId: string, input: { datasetId: string; ruleIds?: string[] }) {
+    return apiRequest<{ run: AnalysisRunSummary }>(
+      `/projects/${projectId}/analysis`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
   },
 };
