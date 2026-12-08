@@ -1,9 +1,14 @@
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import type { HealthCheckResponse } from '@flowproof/shared';
 import { checkDatabaseConnection } from './config/database';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
+import { authRouter } from './modules/auth/auth.routes';
+import { membershipsRouter } from './modules/memberships/memberships.routes';
+import { projectsRouter } from './modules/projects/projects.routes';
+import { usersRouter } from './modules/users/users.routes';
 
 export interface CreateAppOptions {
   corsOrigin?: string;
@@ -23,6 +28,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       credentials: true,
     }),
   );
+  app.use(cookieParser());
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', async (_req: Request, res: Response, next) => {
@@ -39,6 +45,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
       next(err);
     }
   });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/users', usersRouter);
+  app.use('/api/projects', projectsRouter);
+  app.use('/api/projects/:projectId/members', membershipsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

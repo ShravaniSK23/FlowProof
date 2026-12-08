@@ -11,7 +11,7 @@ This document breaks FlowProof development into nine sequential, manageable phas
 ## Progress Summary
 
 - [x] **Phase 1:** Monorepo Setup, Database Foundation & Design System Shell
-- [ ] **Phase 2:** Authentication, Projects, Memberships & RBAC
+- [x] **Phase 2:** Authentication, Projects, Memberships & RBAC
 - [ ] **Phase 3:** Secure ZIP/JSON Upload, Extraction & Validation
 - [ ] **Phase 4:** Field Mapping, Normalisation & Transaction Correlation
 - [ ] **Phase 5:** Integrity Rules & Transaction Integrity Engine
@@ -71,37 +71,37 @@ Establish the monorepo workspace, resolve open MVP configuration defaults, confi
 Implement multi-user registration, local authentication, project management, role-based project memberships (`Project Owner`, `Admin`, `Developer`, `Viewer`), and strict tenant isolation across backend routes and the frontend shell.
 
 ### Main Tasks
-- [ ] **Database schema & migration:**
-  - [ ] Add `users`, `projects`, `project_memberships`, and initial `audit_events` tables to `prisma/schema.prisma` with foreign keys, unique constraints, and indexes.
-  - [ ] Generate and apply Prisma migration.
-- [ ] **Authentication & user module (`modules/auth/`, `modules/users/`):**
-  - [ ] Implement password hashing with `bcrypt` (never store plaintext passwords).
-  - [ ] Implement `/api/auth` endpoints (`register`, `login`, `logout`, `me`) with Zod request validation and secure session/JWT handling.
-  - [ ] Implement `/api/users` endpoints (current user profile; never expose password hashes or tokens).
-  - [ ] Implement `src/middleware/authenticate.ts` to derive the active user strictly from the verified session/token.
-- [ ] **Project, membership & RBAC (`modules/projects/`, `modules/memberships/`):**
-  - [ ] Implement `/api/projects` CRUD (name, description, environment: Development/Testing/Production, transaction workflow, currency, retention defaults).
-  - [ ] Implement `/api/projects/:projectId/members` endpoints to invite/add members, update roles, and remove members.
-  - [ ] Implement `src/middleware/authorize.ts` enforcing membership and role checks (`Project Owner`, `Admin`, `Developer`, `Viewer`) on every project-scoped route (`FR-USER-04`, `FR-USER-05`, `NFR-10`).
-  - [ ] Record project creation and membership/role changes in `audit_events`.
-- [ ] **Frontend auth & project dashboard:**
-  - [ ] Build `/login` and `/register` pages (`Design.md` §9.2) with inline validation and error feedback.
-  - [ ] Build `/dashboard` projects overview (`Design.md` §9.3) showing project cards (environment tag, user role, open issue count, last run time) and "New project" modal.
-  - [ ] Build authenticated global layout (`Design.md` §9.1): 56px top bar (logo, project switcher, theme toggle, user menu) and collapsible 248px project sidebar with role-aware controls.
+- [x] **Database schema & migration:**
+  - [x] Add `users`, `projects`, `project_memberships`, and initial `audit_events` tables to `prisma/schema.prisma` with foreign keys, unique constraints, and indexes.
+  - [x] Generate and apply Prisma migration.
+- [x] **Authentication & user module (`modules/auth/`, `modules/users/`):**
+  - [x] Implement password hashing with `bcrypt` (never store plaintext passwords).
+  - [x] Implement `/api/auth` endpoints (`register`, `login`, `logout`, `me`) with Zod request validation and secure session/JWT handling.
+  - [x] Implement `/api/users` endpoints (current user profile; never expose password hashes or tokens).
+  - [x] Implement `src/middleware/authenticate.ts` to derive the active user strictly from the verified session/token.
+- [x] **Project, membership & RBAC (`modules/projects/`, `modules/memberships/`):**
+  - [x] Implement `/api/projects` CRUD (name, description, environment: Development/Testing/Production, transaction workflow, currency, retention defaults).
+  - [x] Implement `/api/projects/:projectId/members` endpoints to invite/add members, update roles, and remove members.
+  - [x] Implement `src/middleware/authorize.ts` enforcing membership and role checks (`Project Owner`, `Admin`, `Developer`, `Viewer`) on every project-scoped route (`FR-USER-04`, `FR-USER-05`, `NFR-10`).
+  - [x] Record project creation and membership/role changes in `audit_events`.
+- [x] **Frontend auth & project dashboard:**
+  - [x] Build `/login` and `/register` pages (`Design.md` §9.2) with inline validation and error feedback.
+  - [x] Build `/dashboard` projects overview (`Design.md` §9.3) showing project cards (environment tag, user role, open issue count, last run time) and "New project" modal.
+  - [x] Build authenticated global layout (`Design.md` §9.1): 56px top bar (logo, project switcher, theme toggle, user menu) and collapsible 248px project sidebar with role-aware controls.
 
 ### Testing Requirements
-- [ ] Unit tests for password hashing/verification and RBAC permission matrix across all four roles.
-- [ ] Supertest integration tests for:
-  - [ ] User registration, login, duplicate email rejection, invalid credentials (`401`), and unauthenticated access denial.
-  - [ ] Project creation, listing (scoped only to projects the user belongs to), and member role updates.
-  - [ ] Cross-tenant isolation: user without project membership accessing `/api/projects/:projectId/...` is denied (`403`/`404`).
-  - [ ] Role enforcement: `Viewer` attempting project edits or member changes is refused; `Developer` cannot delete project or manage members.
+- [x] Unit tests for password hashing/verification and RBAC permission matrix across all four roles.
+- [x] Supertest integration tests for:
+  - [x] User registration, login, duplicate email rejection, invalid credentials (`401`), and unauthenticated access denial.
+  - [x] Project creation, listing (scoped only to projects the user belongs to), and member role updates.
+  - [x] Cross-tenant isolation: user without project membership accessing `/api/projects/:projectId/...` is denied (`403`/`404`).
+  - [x] Role enforcement: `Viewer` attempting project edits or member changes is refused; `Developer` cannot delete project or manage members.
 
 ### Completion Criteria
-- [ ] Users can register, log in, create projects, invite teammates, and assign/update roles.
-- [ ] Every project-scoped API route enforces `authenticate` + `authorize` with verified tenant isolation.
-- [ ] Frontend allows logging in, switching themes, creating projects, and navigating project sections with role-aware controls.
-- [ ] All auth, RBAC, and tenant isolation unit and integration tests pass.
+- [x] Users can register, log in, create projects, invite teammates, and assign/update roles.
+- [x] Every project-scoped API route enforces `authenticate` + `authorize` with verified tenant isolation.
+- [x] Frontend allows logging in, switching themes, creating projects, and navigating project sections with role-aware controls.
+- [x] All auth, RBAC, and tenant isolation unit and integration tests pass.
 
 ---
 

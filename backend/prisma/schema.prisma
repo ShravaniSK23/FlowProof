@@ -6,3 +6,87 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+enum UserRole {
+  PROJECT_OWNER
+  ADMIN
+  DEVELOPER
+  VIEWER
+}
+
+enum ProjectEnvironment {
+  DEVELOPMENT
+  TESTING
+  PRODUCTION
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  createdProjects Project[]           @relation("ProjectCreator")
+  memberships     ProjectMembership[]
+  auditEvents     AuditEvent[]        @relation("AuditActor")
+
+  @@map("users")
+}
+
+model Project {
+  id                  String             @id @default(uuid())
+  name                String
+  description         String?
+  environment         ProjectEnvironment @default(DEVELOPMENT)
+  workflow            String[]
+  currency            String             @default("INR")
+  zipRetentionDays    Int                @default(7) @map("zip_retention_days")
+  recordRetentionDays Int                @default(90) @map("record_retention_days")
+  createdById         String             @map("created_by_id")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+
+  createdBy   User                @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  memberships ProjectMembership[]
+  auditEvents AuditEvent[]
+
+  @@index([createdById])
+  @@map("projects")
+}
+
+model ProjectMembership {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  projectId String   @map("project_id")
+  role      UserRole
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
+  @@index([projectId])
+  @@index([userId])
+  @@map("project_memberships")
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid())
+  projectId  String   @map("project_id")
+  actorId    String?  @map("actor_id")
+  action     String
+  targetType String   @map("target_type")
+  targetId   String?  @map("target_id")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actor   User?   @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+  @@index([actorId])
+  @@map("audit_events")
+}

@@ -2,6 +2,7 @@ import type {
   CanonicalFieldName,
   IssueStatus,
   ProjectEnvironment,
+  ProjectPermission,
   SeverityLevel,
   UserRole,
 } from '../types';
@@ -19,6 +20,49 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   DEVELOPER: 'Developer',
   VIEWER: 'Viewer',
 };
+
+export const ROLE_PERMISSIONS: Record<UserRole, readonly ProjectPermission[]> = {
+  PROJECT_OWNER: [
+    'PROJECT_READ',
+    'DATASET_UPLOAD',
+    'ANALYSIS_RUN',
+    'SIMULATION_RUN',
+    'ISSUE_INVESTIGATE',
+    'RULES_MANAGE',
+    'MEMBERS_MANAGE',
+    'PROJECT_MANAGE',
+    'PROJECT_EXPORT',
+    'PROJECT_DELETE',
+  ],
+  ADMIN: [
+    'PROJECT_READ',
+    'DATASET_UPLOAD',
+    'ANALYSIS_RUN',
+    'SIMULATION_RUN',
+    'ISSUE_INVESTIGATE',
+    'RULES_MANAGE',
+    'MEMBERS_MANAGE',
+    'PROJECT_MANAGE',
+    'PROJECT_EXPORT',
+  ],
+  DEVELOPER: [
+    'PROJECT_READ',
+    'DATASET_UPLOAD',
+    'ANALYSIS_RUN',
+    'SIMULATION_RUN',
+    'ISSUE_INVESTIGATE',
+  ],
+  VIEWER: ['PROJECT_READ'],
+} as const;
+
+export function hasProjectPermission(
+  role: UserRole,
+  permission: ProjectPermission,
+): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+export const AUTH_COOKIE_NAME = 'flowproof_token';
 
 export const PROJECT_ENVIRONMENTS: readonly ProjectEnvironment[] = [
   'DEVELOPMENT',

@@ -62,3 +62,64 @@ export interface HealthCheckResponse {
   timestamp: string;
   database: 'connected' | 'disconnected';
 }
+
+export type ProjectPermission =
+  | 'PROJECT_READ'
+  | 'DATASET_UPLOAD'
+  | 'ANALYSIS_RUN'
+  | 'SIMULATION_RUN'
+  | 'ISSUE_INVESTIGATE'
+  | 'RULES_MANAGE'
+  | 'MEMBERS_MANAGE'
+  | 'PROJECT_MANAGE'
+  | 'PROJECT_EXPORT'
+  | 'PROJECT_DELETE';
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  user: UserProfile;
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  environment: ProjectEnvironment;
+  workflow: string[];
+  currency: string;
+  zipRetentionDays: number;
+  recordRetentionDays: number;
+  role: UserRole;
+  openIssuesCount: number;
+  lastRunAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectMember {
+  id: string;
+  userId: string;
+  projectId: string;
+  role: UserRole;
+  email: string;
+  name: string;
+  joinedAt: string;
+}
+
+export interface AuditEventItem {
+  id: string;
+  projectId: string;
+  actorId: string | null;
+  actorName: string | null;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}

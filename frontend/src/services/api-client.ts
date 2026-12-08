@@ -1,4 +1,12 @@
-import type { ApiErrorResponse, HealthCheckResponse } from '@flowproof/shared';
+import type {
+  ApiErrorResponse,
+  AuthResponse,
+  HealthCheckResponse,
+  ProjectEnvironment,
+  ProjectMember,
+  ProjectSummary,
+  UserRole,
+} from '@flowproof/shared';
 
 const DEFAULT_API_URL = 'http://localhost:4000/api';
 
@@ -76,3 +84,96 @@ export async function apiRequest<T>(
 export async function getHealth(): Promise<HealthCheckResponse> {
   return apiRequest<HealthCheckResponse>('/health', { method: 'GET' });
 }
+
+export const authApi = {
+  register(input: { name: string; email: string; password: string }) {
+    return apiRequest<AuthResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  login(input: { email: string; password: string }) {
+    return apiRequest<AuthResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  logout() {
+    return apiRequest<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+  },
+  getMe() {
+    return apiRequest<AuthResponse>('/auth/me', { method: 'GET' });
+  },
+};
+
+export interface CreateProjectPayload {
+  name: string;
+  description?: string;
+  environment: ProjectEnvironment;
+  workflow?: string[];
+  currency?: string;
+  zipRetentionDays?: number;
+  recordRetentionDays?: number;
+}
+
+export type UpdateProjectPayload = Partial<CreateProjectPayload>;
+
+export const projectsApi = {
+  list() {
+    return apiRequest<{ projects: ProjectSummary[] }>('/projects', {
+      method: 'GET',
+    });
+  },
+  create(input: CreateProjectPayload) {
+    return apiRequest<{ project: ProjectSummary }>('/projects', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  get(projectId: string) {
+    return apiRequest<{ project: ProjectSummary }>(`/projects/${projectId}`, {
+      method: 'GET',
+    });
+  },
+  update(projectId: string, input: UpdateProjectPayload) {
+    return apiRequest<{ project: ProjectSummary }>(`/projects/${projectId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  },
+  remove(projectId: string) {
+    return apiRequest<void>(`/projects/${projectId}`, { method: 'DELETE' });
+  },
+};
+
+export const membersApi = {
+  list(projectId: string) {
+    return apiRequest<{ members: ProjectMember[] }>(
+      `/projects/${projectId}/members`,
+      { method: 'GET' },
+    );
+  },
+  add(projectId: string, input: { email: string; role: UserRole }) {
+    return apiRequest<{ member: ProjectMember }>(
+      `/projects/${projectId}/members`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+  },
+  updateRole(projectId: string, memberId: string, role: UserRole) {
+    return apiRequest<{ member: ProjectMember }>(
+      `/projects/${projectId}/members/${memberId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+      },
+    );
+  },
+  remove(projectId: string, memberId: string) {
+    return apiRequest<void>(`/projects/${projectId}/members/${memberId}`, {
+      method: 'DELETE',
+    });
+  },
+};

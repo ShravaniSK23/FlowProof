@@ -4,6 +4,9 @@ import {
   SEVERITY_LEVELS,
   ISSUE_STATUSES,
   canonicalTransactionRecordSchema,
+  hasProjectPermission,
+  registerSchema,
+  createProjectSchema,
 } from '../index';
 
 describe('shared validation and constants', () => {
@@ -38,5 +41,33 @@ describe('shared validation and constants', () => {
       timestamp: 'not-a-date',
     });
     expect(parsed.success).toBe(false);
+  });
+
+  it('enforces role permission boundaries in shared RBAC matrix', () => {
+    expect(hasProjectPermission('PROJECT_OWNER', 'PROJECT_DELETE')).toBe(true);
+    expect(hasProjectPermission('ADMIN', 'PROJECT_DELETE')).toBe(false);
+    expect(hasProjectPermission('ADMIN', 'MEMBERS_MANAGE')).toBe(true);
+    expect(hasProjectPermission('DEVELOPER', 'DATASET_UPLOAD')).toBe(true);
+    expect(hasProjectPermission('DEVELOPER', 'MEMBERS_MANAGE')).toBe(false);
+    expect(hasProjectPermission('VIEWER', 'PROJECT_READ')).toBe(true);
+    expect(hasProjectPermission('VIEWER', 'DATASET_UPLOAD')).toBe(false);
+  });
+
+  it('validates register and project creation schemas', () => {
+    const reg = registerSchema.safeParse({
+      name: 'Ada Lovelace',
+      email: 'ADA@Example.com',
+      password: 'password123',
+    });
+    expect(reg.success).toBe(true);
+    if (reg.success) {
+      expect(reg.data.email).toBe('ada@example.com');
+    }
+
+    const proj = createProjectSchema.safeParse({
+      name: 'Acme Checkout',
+      environment: 'TESTING',
+    });
+    expect(proj.success).toBe(true);
   });
 });
