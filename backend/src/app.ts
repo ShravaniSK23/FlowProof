@@ -6,6 +6,7 @@ import type { HealthCheckResponse } from '@flowproof/shared';
 import { checkDatabaseConnection } from './config/database';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { authRouter } from './modules/auth/auth.routes';
+import { datasetsRouter } from './modules/datasets/datasets.routes';
 import { membershipsRouter } from './modules/memberships/memberships.routes';
 import { projectsRouter } from './modules/projects/projects.routes';
 import { usersRouter } from './modules/users/users.routes';
@@ -50,6 +51,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/users', usersRouter);
   app.use('/api/projects', projectsRouter);
   app.use('/api/projects/:projectId/members', membershipsRouter);
+  app.use('/api/projects/:projectId/datasets', datasetsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

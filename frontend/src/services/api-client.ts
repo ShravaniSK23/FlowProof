@@ -1,6 +1,7 @@
 import type {
   ApiErrorResponse,
   AuthResponse,
+  DatasetSummary,
   HealthCheckResponse,
   ProjectEnvironment,
   ProjectMember,
@@ -175,5 +176,42 @@ export const membersApi = {
     return apiRequest<void>(`/projects/${projectId}/members/${memberId}`, {
       method: 'DELETE',
     });
+  },
+};
+
+export const datasetsApi = {
+  list(projectId: string) {
+    return apiRequest<{ datasets: DatasetSummary[] }>(
+      `/projects/${projectId}/datasets`,
+      { method: 'GET' },
+    );
+  },
+  get(projectId: string, datasetId: string) {
+    return apiRequest<{ dataset: DatasetSummary }>(
+      `/projects/${projectId}/datasets/${datasetId}`,
+      { method: 'GET' },
+    );
+  },
+  upload(
+    projectId: string,
+    files: File[],
+    options?: { name?: string; allowUnmappedFields?: boolean },
+  ) {
+    const formData = new FormData();
+    files.forEach((file) => formData.append('files', file));
+    if (options?.name) {
+      formData.append('name', options.name);
+    }
+    if (options?.allowUnmappedFields) {
+      formData.append('allowUnmappedFields', 'true');
+    }
+
+    return apiRequest<{ dataset: DatasetSummary }>(
+      `/projects/${projectId}/datasets`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
   },
 };

@@ -1,0 +1,7 @@
+{
+  "name": "Synthetic Checkout Flow",
+  "description": "Valid multi-service transaction dataset for unit and integration tests",
+  "environment": "Testing",
+  "workflow": ["Payment", "Order", "Ledger", "Webhook"],
+  "currency": "INR"
+}

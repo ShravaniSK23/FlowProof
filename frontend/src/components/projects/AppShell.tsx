@@ -47,9 +47,8 @@ const NAV_ITEMS: readonly NavItem[] = [
     label: 'Upload',
     href: (id) => `/projects/${id}/upload`,
     icon: Upload,
-    implemented: false,
+    implemented: true,
     requiredPermission: 'DATASET_UPLOAD',
-    phaseNote: 'Available in Phase 3',
   },
   {
     key: 'analysis',

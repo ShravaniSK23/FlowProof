@@ -123,3 +123,50 @@ export interface AuditEventItem {
   metadata: Record<string, unknown> | null;
   createdAt: string;
 }
+
+export type DatasetStatus = 'VALIDATED' | 'FAILED' | 'NORMALISED';
+
+export type SourceFileKind =
+  | 'PROJECT_INFO'
+  | 'FIELD_MAPPING'
+  | 'INTEGRITY_RULES'
+  | 'FAILURE_SCENARIOS'
+  | 'DATASET';
+
+export interface ValidationIssue {
+  severity: 'error' | 'warning';
+  code: string;
+  file: string;
+  row?: number;
+  line?: number;
+  field?: string;
+  message: string;
+}
+
+export interface SourceFileSummary {
+  id: string;
+  filename: string;
+  serviceName: string | null;
+  fileKind: SourceFileKind;
+  sizeBytes: number;
+  recordCount: number;
+  detectedFields: string[];
+  validationStatus: 'VALID' | 'INVALID';
+  warnings: ValidationIssue[];
+}
+
+export interface DatasetSummary {
+  id: string;
+  projectId: string;
+  name: string;
+  uploadType: 'ZIP' | 'JSON';
+  status: DatasetStatus;
+  originalFilename: string;
+  totalSizeBytes: number;
+  fileCount: number;
+  recordCount: number;
+  warnings: ValidationIssue[];
+  createdAt: string;
+  updatedAt: string;
+  sourceFiles?: SourceFileSummary[];
+}

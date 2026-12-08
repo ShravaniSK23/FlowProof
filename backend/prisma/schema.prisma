@@ -20,6 +20,20 @@ enum ProjectEnvironment {
   PRODUCTION
 }
 
+enum DatasetStatus {
+  VALIDATED
+  FAILED
+  NORMALISED
+}
+
+enum SourceFileKind {
+  PROJECT_INFO
+  FIELD_MAPPING
+  INTEGRITY_RULES
+  FAILURE_SCENARIOS
+  DATASET
+}
+
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -30,6 +44,7 @@ model User {
 
   createdProjects Project[]           @relation("ProjectCreator")
   memberships     ProjectMembership[]
+  uploadedDatasets Dataset[]          @relation("DatasetUploader")
   auditEvents     AuditEvent[]        @relation("AuditActor")
 
   @@map("users")
@@ -50,6 +65,8 @@ model Project {
 
   createdBy   User                @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
   memberships ProjectMembership[]
+  datasets    Dataset[]
+  sourceFiles SourceFile[]
   auditEvents AuditEvent[]
 
   @@index([createdById])
@@ -89,4 +106,52 @@ model AuditEvent {
   @@index([projectId, createdAt])
   @@index([actorId])
   @@map("audit_events")
+}
+
+model Dataset {
+  id                String        @id @default(uuid())
+  projectId         String        @map("project_id")
+  uploadedById      String        @map("uploaded_by_id")
+  name              String
+  uploadType        String        @map("upload_type")
+  status            DatasetStatus @default(VALIDATED)
+  originalFilename  String        @map("original_filename")
+  storagePath       String?       @map("storage_path")
+  totalSizeBytes    Int           @map("total_size_bytes")
+  fileCount         Int           @map("file_count")
+  recordCount       Int           @default(0) @map("record_count")
+  validationSummary Json?         @map("validation_summary")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy  User         @relation("DatasetUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  sourceFiles SourceFile[]
+
+  @@index([projectId, createdAt])
+  @@index([uploadedById])
+  @@map("datasets")
+}
+
+model SourceFile {
+  id               String         @id @default(uuid())
+  projectId        String         @map("project_id")
+  datasetId        String         @map("dataset_id")
+  filename         String
+  serviceName      String?        @map("service_name")
+  fileKind         SourceFileKind @map("file_kind")
+  sizeBytes        Int            @map("size_bytes")
+  recordCount      Int            @default(0) @map("record_count")
+  detectedFields   String[]       @map("detected_fields")
+  storagePath      String?        @map("storage_path")
+  validationStatus String         @map("validation_status")
+  validationErrors Json?          @map("validation_errors")
+  createdAt        DateTime       @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dataset Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@index([datasetId])
+  @@index([projectId])
+  @@map("source_files")
 }

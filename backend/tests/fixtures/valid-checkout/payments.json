@@ -1,0 +1,12 @@
+[
+  {
+    "transaction_id": "TXN1001",
+    "event_id": "PAY-1001",
+    "service_name": "payment",
+    "event_type": "PAYMENT_COMPLETED",
+    "status": "SUCCESS",
+    "amount": 5000,
+    "currency": "INR",
+    "timestamp": "2026-12-08T10:00:00Z"
+  }
+]

@@ -112,3 +112,59 @@ export const updateMemberRoleSchema = z.object({
 });
 
 export const uuidParamSchema = z.string().uuid('Invalid identifier format');
+
+export const projectInfoFileSchema = z.object({
+  name: z.string().trim().min(1, 'project_info.json requires a project name'),
+  description: z.string().trim().optional(),
+  environment: z
+    .enum(['Development', 'Testing', 'Production', 'DEVELOPMENT', 'TESTING', 'PRODUCTION'])
+    .optional(),
+  workflow: z.union([z.array(z.string().trim().min(1)), z.string().trim().min(1)]).optional(),
+  currency: z.string().trim().min(1).max(10).optional(),
+});
+
+export const fieldMappingFileSchema = z.record(
+  z.string().trim().min(1),
+  z.union([
+    z.string().trim().min(1),
+    z.record(z.string().trim().min(1), z.string().trim().min(1)),
+  ]),
+);
+
+export const integrityRuleConfigFileSchema = z.object({
+  id: z.string().trim().min(1).optional(),
+  name: z.string().trim().min(1, 'Rule name is required'),
+  sourceService: z.string().trim().min(1).optional(),
+  targetService: z.string().trim().min(1).optional(),
+  sourceField: z.string().trim().min(1).optional(),
+  targetField: z.string().trim().min(1).optional(),
+  operator: z.string().trim().min(1).optional(),
+  condition: z.string().trim().min(1).optional(),
+  severity: z
+    .enum(['Low', 'Medium', 'High', 'Critical', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])
+    .optional(),
+  thresholdSeconds: z.number().nonnegative().optional(),
+  expectedBehavior: z.string().trim().optional(),
+});
+
+export const integrityRulesFileSchema = z.union([
+  z.array(integrityRuleConfigFileSchema),
+  z.object({
+    rules: z.array(integrityRuleConfigFileSchema),
+  }),
+]);
+
+export const failureScenarioFileItemSchema = z.object({
+  scenario: z.string().trim().min(1, 'Scenario name is required'),
+  targetService: z.string().trim().min(1).optional(),
+  transactionId: z.string().trim().min(1).optional(),
+  parameters: z.record(z.unknown()).optional(),
+  expectedBehavior: z.string().trim().optional(),
+});
+
+export const failureScenariosFileSchema = z.union([
+  z.array(failureScenarioFileItemSchema),
+  z.object({
+    scenarios: z.array(failureScenarioFileItemSchema),
+  }),
+]);

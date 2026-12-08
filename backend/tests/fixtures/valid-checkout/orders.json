@@ -1,0 +1,10 @@
+[
+  {
+    "transaction_id": "TXN1001",
+    "event_id": "ORD-1001",
+    "service_name": "order",
+    "event_type": "ORDER_CONFIRMED",
+    "status": "SUCCESS",
+    "timestamp": "2026-12-08T10:00:05Z"
+  }
+]

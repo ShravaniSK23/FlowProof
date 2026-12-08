@@ -12,7 +12,7 @@ This document breaks FlowProof development into nine sequential, manageable phas
 
 - [x] **Phase 1:** Monorepo Setup, Database Foundation & Design System Shell
 - [x] **Phase 2:** Authentication, Projects, Memberships & RBAC
-- [ ] **Phase 3:** Secure ZIP/JSON Upload, Extraction & Validation
+- [x] **Phase 3:** Secure ZIP/JSON Upload, Extraction & Validation
 - [ ] **Phase 4:** Field Mapping, Normalisation & Transaction Correlation
 - [ ] **Phase 5:** Integrity Rules & Transaction Integrity Engine
 - [ ] **Phase 6:** Data-Driven Failure Simulation Engine
@@ -111,37 +111,37 @@ Implement multi-user registration, local authentication, project management, rol
 Enable `Developer`+ users to upload ZIP archives (or individual JSON files) safely, extract and parse them with strict security controls, validate file structure and required identifiers, and return clear, actionable validation errors.
 
 ### Main Tasks
-- [ ] **Database schema & migration:**
-  - [ ] Add `datasets` and `source_files` tables to `prisma/schema.prisma` (linked to `projects` and `users`).
-  - [ ] Generate and apply Prisma migration.
-- [ ] **Upload security & local storage (`middleware/upload-limits.ts`, `storage/upload-storage.ts`):**
-  - [ ] Enforce file size limits, archive entry count limits, and decompressed size limits.
-  - [ ] Store uploaded archives safely in `backend/uploads/` scoped by project and dataset ID; ensure temporary files are cleaned up on failure or after extraction.
-  - [ ] Ensure uploaded content is never executed and server filesystem paths are never exposed in responses.
-- [ ] **Data Processing Engine — Part 1 (`engines/data-processing/`):**
-  - [ ] Implement `zip-extractor.ts` (using JSZip or maintained npm ZIP library): verify real file format, reject unsupported file types, prevent ZIP path traversal (`../`, absolute paths, symlinks), and guard against archive expansion abuse (ZIP bombs).
-  - [ ] Implement `json-parser.ts`: safely parse JSON syntax and surface line/file-level parse errors without crashing.
-  - [ ] Implement `validator.ts`: validate `project_info.json`, optional/conditional config files (`field_mapping.json`, `integrity_rules.json`, `failure_scenarios.json`), and service dataset JSON arrays using Zod; check required fields and detect missing or duplicate identifiers (`FR-IN-02`, `FR-IN-03`, `FR-IN-06`); support individual JSON uploads through the same validation pipeline.
-- [ ] **Datasets API (`modules/datasets/`):**
-  - [ ] Implement `/api/projects/:projectId/datasets` endpoints (upload ZIP/JSON, list datasets, get dataset validation summary/status).
-  - [ ] Enforce `Developer`+ role for uploads and `Viewer`+ role for reads.
-- [ ] **Frontend upload & validation UI (`projects/[projectId]/upload/`):**
-  - [ ] Implement multi-step upload header (**Upload > Validate > Map fields > Configure rules > Run**).
-  - [ ] Build Upload Dropzone and file list (`Design.md` §8, §9.5) displaying file name, size, and inline per-file/per-field validation results (never ignoring errors silently).
+- [x] **Database schema & migration:**
+  - [x] Add `datasets` and `source_files` tables to `prisma/schema.prisma` (linked to `projects` and `users`).
+  - [x] Generate and apply Prisma migration.
+- [x] **Upload security & local storage (`middleware/upload-limits.ts`, `storage/upload-storage.ts`):**
+  - [x] Enforce file size limits, archive entry count limits, and decompressed size limits.
+  - [x] Store uploaded archives safely in `backend/uploads/` scoped by project and dataset ID; ensure temporary files are cleaned up on failure or after extraction.
+  - [x] Ensure uploaded content is never executed and server filesystem paths are never exposed in responses.
+- [x] **Data Processing Engine — Part 1 (`engines/data-processing/`):**
+  - [x] Implement `zip-extractor.ts` (using JSZip or maintained npm ZIP library): verify real file format, reject unsupported file types, prevent ZIP path traversal (`../`, absolute paths, symlinks), and guard against archive expansion abuse (ZIP bombs).
+  - [x] Implement `json-parser.ts`: safely parse JSON syntax and surface line/file-level parse errors without crashing.
+  - [x] Implement `validator.ts`: validate `project_info.json`, optional/conditional config files (`field_mapping.json`, `integrity_rules.json`, `failure_scenarios.json`), and service dataset JSON arrays using Zod; check required fields and detect missing or duplicate identifiers (`FR-IN-02`, `FR-IN-03`, `FR-IN-06`); support individual JSON uploads through the same validation pipeline.
+- [x] **Datasets API (`modules/datasets/`):**
+  - [x] Implement `/api/projects/:projectId/datasets` endpoints (upload ZIP/JSON, list datasets, get dataset validation summary/status).
+  - [x] Enforce `Developer`+ role for uploads and `Viewer`+ role for reads.
+- [x] **Frontend upload & validation UI (`projects/[projectId]/upload/`):**
+  - [x] Implement multi-step upload header (**Upload > Validate > Map fields > Configure rules > Run**).
+  - [x] Build Upload Dropzone and file list (`Design.md` §8, §9.5) displaying file name, size, and inline per-file/per-field validation results (never ignoring errors silently).
 
 ### Testing Requirements
-- [ ] Unit tests in `backend/tests/unit/` using `backend/tests/fixtures/` for:
-  - [ ] Valid multi-service ZIP extraction and single JSON validation.
-  - [ ] Malformed JSON syntax rejection with clear error messages.
-  - [ ] Missing required fields and duplicate/missing identifier detection.
-  - [ ] Path traversal archive rejection (`../evil.json`, absolute paths) ensuring nothing is written outside the upload staging directory.
-  - [ ] Oversized file, excessive entry count, and decompressed-size limit (ZIP bomb) rejection.
-- [ ] Supertest integration tests for `/api/projects/:projectId/datasets` covering valid upload persistence, validation error responses (`400`/`422`), `Viewer` upload refusal (`403`), and temporary file cleanup.
+- [x] Unit tests in `backend/tests/unit/` using `backend/tests/fixtures/` for:
+  - [x] Valid multi-service ZIP extraction and single JSON validation.
+  - [x] Malformed JSON syntax rejection with clear error messages.
+  - [x] Missing required fields and duplicate/missing identifier detection.
+  - [x] Path traversal archive rejection (`../evil.json`, absolute paths) ensuring nothing is written outside the upload staging directory.
+  - [x] Oversized file, excessive entry count, and decompressed-size limit (ZIP bomb) rejection.
+- [x] Supertest integration tests for `/api/projects/:projectId/datasets` covering valid upload persistence, validation error responses (`400`/`422`), `Viewer` upload refusal (`403`), and temporary file cleanup.
 
 ### Completion Criteria
-- [ ] Valid ZIPs and individual JSON files upload, extract safely, and pass schema/identifier validation.
-- [ ] Malformed JSON, missing fields, oversized uploads, and path-traversal ZIPs are rejected cleanly with understandable user errors and zero crashes.
-- [ ] Upload security and validation unit/integration tests pass.
+- [x] Valid ZIPs and individual JSON files upload, extract safely, and pass schema/identifier validation.
+- [x] Malformed JSON, missing fields, oversized uploads, and path-traversal ZIPs are rejected cleanly with understandable user errors and zero crashes.
+- [x] Upload security and validation unit/integration tests pass.
 
 ---
 
