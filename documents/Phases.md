@@ -15,7 +15,7 @@ This document breaks FlowProof development into nine sequential, manageable phas
 - [x] **Phase 3:** Secure ZIP/JSON Upload, Extraction & Validation
 - [x] **Phase 4:** Field Mapping, Normalisation & Transaction Correlation
 - [x] **Phase 5:** Integrity Rules & Transaction Integrity Engine
-- [ ] **Phase 6:** Data-Driven Failure Simulation Engine
+- [x] **Phase 6:** Data-Driven Failure Simulation Engine
 - [ ] **Phase 7:** Transaction Timeline & Evidence Explorer
 - [ ] **Phase 8:** Investigation Workflow, Reports, Audit History & Data Retention
 - [ ] **Phase 9:** End-to-End Testing, Security Hardening, Accessibility & Docker Deployment
@@ -235,41 +235,41 @@ Build FlowProof's core deterministic Transaction Integrity Engine, predefined an
 Implement Mode B Failure Simulation so QA engineers and developers can apply controlled, data-driven failure scenarios to an isolated copy of a baseline dataset, verify whether the integrity engine detects them, and store simulation results separately without ever altering baseline data.
 
 ### Main Tasks
-- [ ] **Database schema & migration:**
-  - [ ] Add `simulation_runs` table to `prisma/schema.prisma` (storing scenario name, parameters, baseline dataset reference, expected behaviour, observed result, detection outcome, execution status, and linked simulated issue snapshots—strictly separate from `analysis_runs` and `transaction_records`).
-  - [ ] Generate and apply Prisma migration.
-- [ ] **Simulation Engine (`engines/simulation/`):**
-  - [ ] Implement `scenario-registry.ts` and `scenarios/` modules for all 8 MVP scenarios (`PRD.md` §6.2):
-    - [ ] Duplicate Webhook
-    - [ ] Duplicate Transaction Request
-    - [ ] Missing Event
-    - [ ] Delayed Event
-    - [ ] Amount Mismatch
-    - [ ] Service Failure (represented in data)
-    - [ ] Concurrent Requests (represented in data)
-    - [ ] Out-of-Order Events
-  - [ ] Implement `simulation-engine.ts`:
-    - [ ] Validate scenario parameters with Zod before execution (`Rules.md` §9).
-    - [ ] Deep-copy/isolate the baseline normalised records in memory/sandboxed copy (never mutate original uploads or baseline `transaction_records`, `FR-SIM-03`, `NFR-09`).
-    - [ ] Apply deterministic scenario mutations, invoke the shared `integrityEngine`, compare observed issues with expected behaviour, and return "Detected" / "Not detected" outcome + evidence (`FR-SIM-04`).
-- [ ] **Simulations API (`modules/simulations/`):**
-  - [ ] Implement `/api/projects/:projectId/simulations` endpoints (list available scenarios/schemas, run simulation(s), list/get simulation runs, `Developer`+ to execute).
-  - [ ] Log simulation executions in `audit_events`.
-- [ ] **Frontend simulations UI (`projects/[projectId]/simulations/`):**
-  - [ ] Build Scenario Picker grid with descriptions and selection checkboxes (`Design.md` §9.8).
-  - [ ] Build Configuration Panel (target dataset, target service, affected transaction ID, delay threshold/amount parameters, expected behaviour).
-  - [ ] Build Results Table (scenario, affected transaction, expected vs observed, "Detected" / "Not detected" status badge, linked evidence) with clear banners stating baseline data is unchanged and simulation is data-driven.
+- [x] **Database schema & migration:**
+  - [x] Add `simulation_runs` table to `prisma/schema.prisma` (storing scenario name, parameters, baseline dataset reference, expected behaviour, observed result, detection outcome, execution status, and linked simulated issue snapshots—strictly separate from `analysis_runs` and `transaction_records`).
+  - [x] Generate and apply Prisma migration.
+- [x] **Simulation Engine (`engines/simulation/`):**
+  - [x] Implement `scenario-registry.ts` and `scenarios/` modules for all 8 MVP scenarios (`PRD.md` §6.2):
+    - [x] Duplicate Webhook
+    - [x] Duplicate Transaction Request
+    - [x] Missing Event
+    - [x] Delayed Event
+    - [x] Amount Mismatch
+    - [x] Service Failure (represented in data)
+    - [x] Concurrent Requests (represented in data)
+    - [x] Out-of-Order Events
+  - [x] Implement `simulation-engine.ts`:
+    - [x] Validate scenario parameters with Zod before execution (`Rules.md` §9).
+    - [x] Deep-copy/isolate the baseline normalised records in memory/sandboxed copy (never mutate original uploads or baseline `transaction_records`, `FR-SIM-03`, `NFR-09`).
+    - [x] Apply deterministic scenario mutations, invoke the shared `integrityEngine`, compare observed issues with expected behaviour, and return "Detected" / "Not detected" outcome + evidence (`FR-SIM-04`).
+- [x] **Simulations API (`modules/simulations/`):**
+  - [x] Implement `/api/projects/:projectId/simulations` endpoints (list available scenarios/schemas, run simulation(s), list/get simulation runs, `Developer`+ to execute).
+  - [x] Log simulation executions in `audit_events`.
+- [x] **Frontend simulations UI (`projects/[projectId]/simulations/`):**
+  - [x] Build Scenario Picker grid with descriptions and selection checkboxes (`Design.md` §9.8).
+  - [x] Build Configuration Panel (target dataset, target service, affected transaction ID, delay threshold/amount parameters, expected behaviour).
+  - [x] Build Results Table (scenario, affected transaction, expected vs observed, "Detected" / "Not detected" status badge, linked evidence) with clear banners stating baseline data is unchanged and simulation is data-driven.
 
 ### Testing Requirements
-- [ ] Unit tests for `scenario-registry.ts` and each of the 8 scenarios verifying deterministic mutations, invalid parameter rejection, and expected detection outcomes.
-- [ ] Baseline immutability tests: verify original `transaction_records`, `datasets`, and `analysis_runs` counts and checksums/contents are 100% unchanged after simulation runs (`PRD.md` §13.1).
-- [ ] Cross-simulation isolation test: running two simulations sequentially or concurrently on the same dataset does not leak mutations between runs.
-- [ ] Supertest integration tests for `/api/projects/:projectId/simulations` persistence and RBAC.
+- [x] Unit tests for `scenario-registry.ts` and each of the 8 scenarios verifying deterministic mutations, invalid parameter rejection, and expected detection outcomes.
+- [x] Baseline immutability tests: verify original `transaction_records`, `datasets`, and `analysis_runs` counts and checksums/contents are 100% unchanged after simulation runs (`PRD.md` §13.1).
+- [x] Cross-simulation isolation test: running two simulations sequentially or concurrently on the same dataset does not leak mutations between runs.
+- [x] Supertest integration tests for `/api/projects/:projectId/simulations` persistence and RBAC.
 
 ### Completion Criteria
-- [ ] All 8 data-driven failure scenarios execute deterministically on isolated copies and evaluate correctly through the shared Integrity Engine.
-- [ ] Original uploaded files and baseline database records remain strictly untouched.
-- [ ] Simulation results are persisted separately and clearly displayed in the `/simulations` UI.
+- [x] All 8 data-driven failure scenarios execute deterministically on isolated copies and evaluate correctly through the shared Integrity Engine.
+- [x] Original uploaded files and baseline database records remain strictly untouched.
+- [x] Simulation results are persisted separately and clearly displayed in the `/simulations` UI.
 
 ---
 

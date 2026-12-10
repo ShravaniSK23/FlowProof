@@ -62,9 +62,8 @@ const NAV_ITEMS: readonly NavItem[] = [
     label: 'Simulations',
     href: (id) => `/projects/${id}/simulations`,
     icon: FlaskConical,
-    implemented: false,
+    implemented: true,
     requiredPermission: 'SIMULATION_RUN',
-    phaseNote: 'Available in Phase 6',
   },
   {
     key: 'transactions',

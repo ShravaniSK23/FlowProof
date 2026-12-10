@@ -11,6 +11,7 @@ import { datasetsRouter } from './modules/datasets/datasets.routes';
 import { membershipsRouter } from './modules/memberships/memberships.routes';
 import { projectsRouter } from './modules/projects/projects.routes';
 import { rulesRouter } from './modules/rules/rules.routes';
+import { simulationsRouter } from './modules/simulations/simulations.routes';
 import { transactionsRouter } from './modules/transactions/transactions.routes';
 import { usersRouter } from './modules/users/users.routes';
 
@@ -57,6 +58,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/projects/:projectId/datasets', datasetsRouter);
   app.use('/api/projects/:projectId/rules', rulesRouter);
   app.use('/api/projects/:projectId/analysis', analysisRouter);
+  app.use('/api/projects/:projectId/simulations', simulationsRouter);
   app.use('/api/projects/:projectId/transactions', transactionsRouter);
 
   app.use(notFoundHandler);

@@ -86,6 +86,7 @@ model User {
   memberships      ProjectMembership[]
   uploadedDatasets Dataset[]           @relation("DatasetUploader")
   analysisRuns     AnalysisRun[]       @relation("AnalysisTrigger")
+  simulationRuns   SimulationRun[]     @relation("SimulationTrigger")
   auditEvents      AuditEvent[]        @relation("AuditActor")
 
   @@map("users")
@@ -111,6 +112,7 @@ model Project {
   transactionRecords TransactionRecord[]
   integrityRules     IntegrityRule[]
   analysisRuns       AnalysisRun[]
+  simulationRuns     SimulationRun[]
   issues             Issue[]
   evidence           Evidence[]
   auditEvents        AuditEvent[]
@@ -176,6 +178,7 @@ model Dataset {
   sourceFiles        SourceFile[]
   transactionRecords TransactionRecord[]
   analysisRuns       AnalysisRun[]
+  simulationRuns     SimulationRun[]
 
   @@index([projectId, createdAt])
   @@index([uploadedById])
@@ -344,4 +347,32 @@ model Evidence {
   @@index([issueId])
   @@index([projectId])
   @@map("evidence")
+}
+
+model SimulationRun {
+  id                     String    @id @default(uuid())
+  projectId              String    @map("project_id")
+  datasetId              String    @map("dataset_id")
+  triggeredById          String?   @map("triggered_by_id")
+  scenarioKey            String    @map("scenario_key")
+  scenarioName           String    @map("scenario_name")
+  parameters             Json
+  affectedTransactionId  String    @map("affected_transaction_id")
+  expectedBehavior       String    @map("expected_behavior")
+  observedResult         String    @map("observed_result")
+  detected               Boolean
+  status                 RunStatus @default(COMPLETED)
+  totalRecords           Int       @map("total_records")
+  issuesFound            Int       @map("issues_found")
+  simulatedIssues        Json      @map("simulated_issues")
+  simulatedRecordsSample Json?     @map("simulated_records_sample")
+  createdAt              DateTime  @default(now()) @map("created_at")
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dataset     Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  triggeredBy User?   @relation("SimulationTrigger", fields: [triggeredById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+  @@index([datasetId])
+  @@map("simulation_runs")
 }

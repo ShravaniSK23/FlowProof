@@ -17,6 +17,9 @@ import type {
   ProjectSummary,
   RuleOperator,
   SeverityLevel,
+  SimulationRunSummary,
+  SimulationScenarioDefinition,
+  SimulationScenarioKey,
   UserRole,
 } from '@flowproof/shared';
 
@@ -382,6 +385,42 @@ export const analysisApi = {
   run(projectId: string, input: { datasetId: string; ruleIds?: string[] }) {
     return apiRequest<{ run: AnalysisRunSummary }>(
       `/projects/${projectId}/analysis`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+  },
+};
+
+export interface SimulationScenarioInput {
+  scenarioKey: SimulationScenarioKey;
+  targetService?: string;
+  transactionId?: string;
+  delaySeconds?: number;
+  mutatedAmount?: number;
+  expectedBehavior?: string;
+}
+
+export const simulationsApi = {
+  listScenarios(projectId: string) {
+    return apiRequest<{ scenarios: SimulationScenarioDefinition[] }>(
+      `/projects/${projectId}/simulations/scenarios`,
+      { method: 'GET' },
+    );
+  },
+  listRuns(projectId: string) {
+    return apiRequest<{ runs: SimulationRunSummary[] }>(
+      `/projects/${projectId}/simulations`,
+      { method: 'GET' },
+    );
+  },
+  run(
+    projectId: string,
+    input: { datasetId: string; scenarios: SimulationScenarioInput[] },
+  ) {
+    return apiRequest<{ runs: SimulationRunSummary[] }>(
+      `/projects/${projectId}/simulations`,
       {
         method: 'POST',
         body: JSON.stringify(input),

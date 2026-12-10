@@ -338,3 +338,56 @@ export interface ProjectOverviewStats {
   issuesByCategory: Array<{ category: IssueCategory; label: string; count: number }>;
   recentRuns: AnalysisRunSummary[];
 }
+
+export type SimulationScenarioKey =
+  | 'DUPLICATE_WEBHOOK'
+  | 'DUPLICATE_TRANSACTION_REQUEST'
+  | 'MISSING_EVENT'
+  | 'DELAYED_EVENT'
+  | 'AMOUNT_MISMATCH'
+  | 'SERVICE_FAILURE'
+  | 'CONCURRENT_REQUESTS'
+  | 'OUT_OF_ORDER_EVENTS';
+
+export interface SimulationScenarioDefinition {
+  key: SimulationScenarioKey;
+  name: string;
+  description: string;
+  defaultTargetService: string;
+  expectedCategories: IssueCategory[];
+  defaultExpectedBehavior: string;
+  supportsDelaySeconds?: boolean;
+  supportsAmount?: boolean;
+}
+
+export interface SimulatedIssueSnapshot {
+  ruleKey: string;
+  transactionId: string;
+  affectedServices: string[];
+  category: IssueCategory;
+  severity: SeverityLevel;
+  title: string;
+  description: string;
+  expectedBehavior: string;
+  actualBehavior: string;
+  evidenceCount: number;
+}
+
+export interface SimulationRunSummary {
+  id: string;
+  projectId: string;
+  datasetId: string;
+  datasetName?: string;
+  scenarioKey: SimulationScenarioKey;
+  scenarioName: string;
+  parameters: Record<string, unknown>;
+  affectedTransactionId: string;
+  expectedBehavior: string;
+  observedResult: string;
+  detected: boolean;
+  status: RunStatus;
+  totalRecords: number;
+  issuesFound: number;
+  simulatedIssues: SimulatedIssueSnapshot[];
+  createdAt: string;
+}

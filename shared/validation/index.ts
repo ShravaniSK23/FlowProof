@@ -295,3 +295,31 @@ export const runAnalysisRequestSchema = z.object({
   datasetId: z.string().uuid('datasetId must be a valid UUID'),
   ruleIds: z.array(z.string().uuid()).optional(),
 });
+
+export const simulationScenarioKeySchema = z.enum([
+  'DUPLICATE_WEBHOOK',
+  'DUPLICATE_TRANSACTION_REQUEST',
+  'MISSING_EVENT',
+  'DELAYED_EVENT',
+  'AMOUNT_MISMATCH',
+  'SERVICE_FAILURE',
+  'CONCURRENT_REQUESTS',
+  'OUT_OF_ORDER_EVENTS',
+]);
+
+export const runSimulationItemSchema = z.object({
+  scenarioKey: simulationScenarioKeySchema,
+  targetService: z.string().trim().min(1).max(80).optional(),
+  transactionId: z.string().trim().min(1).max(120).optional(),
+  delaySeconds: z.coerce.number().int().min(1).max(86400).optional(),
+  mutatedAmount: z.coerce.number().finite().positive().optional(),
+  expectedBehavior: z.string().trim().max(500).optional(),
+});
+
+export const runSimulationRequestSchema = z.object({
+  datasetId: z.string().uuid('datasetId must be a valid UUID'),
+  scenarios: z
+    .array(runSimulationItemSchema)
+    .min(1, 'Select at least one failure scenario')
+    .max(8),
+});
