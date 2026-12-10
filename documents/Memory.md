@@ -1,14 +1,14 @@
 # FlowProof — Project Memory
 
 **Last Updated:** 2026-12-10  
-**Current Phase:** Phase 6 completed and verified; ready for Phase 7
+**Current Phase:** Phase 7 completed and verified; ready for Phase 8
 
 ---
 
 ## 1. Current Status
 
-- **Status:** **Phase 6 — Data-Driven Failure Simulation Engine** is complete and verified (Prisma migration `20261210131623_add_simulation_runs` applied on PostgreSQL, all 60 unit/integration tests passing, TypeScript strict checks, ESLint, and production builds passing).
-- **Next Milestone:** Begin **Phase 7 — Transaction Timeline & Evidence Explorer** (`Phases.md`).
+- **Status:** **Phase 7 — Transaction Timeline & Evidence Explorer** is complete and verified (67 unit/integration tests passing across `shared` + `backend`, TypeScript strict checks, ESLint, production builds, and HTTP 200 route probes on Next.js).
+- **Next Milestone:** Begin **Phase 8 — Investigation Workflow, Reports, Audit History & Data Retention** (`Phases.md`).
 
 ---
 
@@ -22,7 +22,7 @@
 | 4 | Field Mapping, Normalisation & Transaction Correlation | Completed |
 | 5 | Integrity Rules & Transaction Integrity Engine | Completed |
 | 6 | Data-Driven Failure Simulation Engine | Completed |
-| 7 | Transaction Timeline & Evidence Explorer | Not Started |
+| 7 | Transaction Timeline & Evidence Explorer | Completed |
 | 8 | Investigation Workflow, Reports, Audit History & Data Retention | Not Started |
 | 9 | End-to-End Testing, Security Hardening, Accessibility & Docker Deployment | Not Started |
 
@@ -36,6 +36,10 @@
   - **Decoupled Simulation Engine (`engines/simulation/`):** Implemented `scenario-registry.ts`, `simulation-engine.ts` (Zod parameter validation, deep-clone isolation, shared `integrityEngine` evaluation), and all 8 MVP data-driven scenario modules (`DUPLICATE_WEBHOOK`, `DUPLICATE_TRANSACTION_REQUEST`, `MISSING_EVENT`, `DELAYED_EVENT`, `AMOUNT_MISMATCH`, `SERVICE_FAILURE`, `CONCURRENT_REQUESTS`, `OUT_OF_ORDER_EVENTS`), marking simulated records with `__simulated: true` in their isolated copy.
   - **Simulations API:** Implemented `/api/projects/:projectId/simulations` (`GET /scenarios`, `GET /`, `GET /:simulationId`, `POST /` gated by `SIMULATION_RUN`) with `SIMULATION_RUN_COMPLETED` audit events.
   - **Frontend Simulations UI:** Enabled `Simulations` nav in `AppShell`, added `simulationsApi`, and built `/projects/[projectId]/simulations` with the baseline-unchanged & data-driven scope banner, 8-scenario picker grid, parameter config panel, results table (`Detected`/`Not detected` badges), and simulated issue evidence modal.
+- **Phase 7 — Transaction Timeline & Evidence Explorer:**
+  - **Timeline & Diff Builder (`engines/evidence/timeline-builder.ts`):** Implemented chronological cross-service event merging (`timestamp`, `recordIndex`, `service_name` tie-breaking), `MISSING_PLACEHOLDER` synthesis from missing-record issues and project workflows, `WARNING` vs `ISSUE` vs `SUCCESS` state assignment, plain-language finding summaries, and `ExpectedActualDiff` formatting.
+  - **Backend Timeline & Issues APIs (`modules/transactions/`, `modules/issues/`):** Enhanced `GET /api/projects/:projectId/transactions` with `status` and `analysisRunId` filters, added `GET /api/projects/:projectId/transactions/:transactionId/timeline`, and implemented `/api/projects/:projectId/issues` (`GET /`, `GET /:issueId`) returning paginated issues, violated rule details, expected vs actual diffs, evidence snapshots, and mini-timelines.
+  - **Frontend Timeline, Issues & Evidence Explorer:** Wired global `Search TXN ID...` in `TopBar`, enabled `Transactions` and `Issues` links in `AppShell`, built `TransactionTimeline` (service filter, "Show only problems" toggle, dashed missing-event placeholders, linked issue badges), slide-over `EvidenceViewerDrawer` (violating-field highlighting + Copy JSON + Escape close), `ExpectedActualDiff`, `/projects/[projectId]/transactions`, `/projects/[projectId]/issues`, and `/projects/[projectId]/issues/[issueId]`.
 
 ---
 
@@ -60,17 +64,23 @@
 | `backend/src/modules/simulations/` | `/api/projects/:projectId/simulations` routes and persistence service |
 | `backend/tests/unit/simulation-engine.test.ts`, `integration/simulations.test.ts` | Scenario unit tests, cross-simulation isolation, baseline immutability, and RBAC tests |
 | `frontend/src/app/projects/[projectId]/simulations/page.tsx` | Scenario picker, parameter panel, results table, and evidence dialog |
+| `backend/src/engines/evidence/timeline-builder.ts` | Chronological cross-service timeline builder, missing placeholders, and expected/actual diff helper |
+| `backend/src/modules/transactions/`, `backend/src/modules/issues/` | Transaction search, timeline API, filtered issues pagination, and issue detail endpoint |
+| `backend/tests/unit/timeline-evidence.test.ts`, `integration/timeline-issues.test.ts` | Unit tests for timeline merging/diffs and integration tests for search, timelines, issues, and tenant isolation |
+| `frontend/src/components/timeline/TransactionTimeline.tsx` | Chronological timeline component with service filter, "Show only problems" toggle, and placeholders |
+| `frontend/src/components/issues/EvidenceViewerDrawer.tsx`, `ExpectedActualDiff.tsx` | Slide-over JSON evidence drawer with highlighted fields and two-column Expected vs Actual diff |
+| `frontend/src/app/projects/[projectId]/transactions/`, `issues/` | Transaction timeline explorer, paginated Issues table, and Issue detail view |
 | `documents/*.md` | `PRD.md`, `Architecture.md`, `Design.md`, `Phases.md`, `Rules.md`, `Memory.md` |
 
 ---
 
 ## 6. Known Issues & Limitations
 
-- **Future-Phase Nav Items:** Sidebar links for `Transactions`, `Issues`, and `Reports` remain disabled until Phases 7–8 implement them.
+- **Future-Phase Nav Items:** Sidebar link for `Reports` remains disabled until Phase 8 implements investigation workflow, exports, audit history, and data retention.
 - **Sandbox Constraints:** `next build` occasionally hits transient Windows sandbox `EPERM` on `mkdir` that succeeds on retry; Supertest loopback, Docker Compose, and PostgreSQL tests require `BypassSandbox: true`.
 
 ---
 
 ## 7. Pending Tasks
 
-- [ ] Begin **Phase 7**: Transaction Timeline & Evidence Explorer (`GET /transactions/:transactionId/timeline`, `GET /issues`, `GET /issues/:issueId`, chronological timeline UI with missing-event placeholders, slide-over Evidence JSON viewer, Expected vs Actual diff view, and `/issues` list/detail pages).
+- [ ] Begin **Phase 8**: Investigation Workflow, Reports, Audit History & Data Retention (`investigation_notes`, issue status transitions, JSON/CSV/PDF export, full audit history view, and retention cleanup controls).

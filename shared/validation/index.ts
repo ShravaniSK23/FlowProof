@@ -323,3 +323,11 @@ export const runSimulationRequestSchema = z.object({
     .min(1, 'Select at least one failure scenario')
     .max(8),
 });
+
+export const issuesListQuerySchema = paginationQuerySchema.extend({
+  severity: severityLevelSchema.optional(),
+  status: issueStatusSchema.optional(),
+  category: issueCategorySchema.optional(),
+  analysisRunId: z.string().uuid().optional(),
+  transactionId: z.string().trim().min(1).optional(),
+});

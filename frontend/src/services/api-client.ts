@@ -10,7 +10,10 @@ import type {
   HealthCheckResponse,
   IntegrityRuleConfig,
   IssueCategory,
+  IssueDetailResponse,
+  IssueStatus,
   NormalisedTransactionRecord,
+  PaginatedIssuesResponse,
   ProjectEnvironment,
   ProjectMember,
   ProjectOverviewStats,
@@ -20,6 +23,7 @@ import type {
   SimulationRunSummary,
   SimulationScenarioDefinition,
   SimulationScenarioKey,
+  TransactionTimelineResponse,
   UserRole,
 } from '@flowproof/shared';
 
@@ -298,6 +302,48 @@ export const transactionsApi = {
     }>(`/projects/${projectId}/transactions/correlated${qs}`, {
       method: 'GET',
     });
+  },
+  timeline(projectId: string, transactionId: string, datasetId?: string) {
+    const qs = datasetId ? `?datasetId=${encodeURIComponent(datasetId)}` : '';
+    return apiRequest<TransactionTimelineResponse>(
+      `/projects/${projectId}/transactions/${encodeURIComponent(transactionId)}/timeline${qs}`,
+      { method: 'GET' },
+    );
+  },
+};
+
+export const issuesApi = {
+  list(
+    projectId: string,
+    params?: {
+      severity?: SeverityLevel;
+      status?: IssueStatus;
+      category?: IssueCategory;
+      analysisRunId?: string;
+      transactionId?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    const query = new URLSearchParams();
+    if (params?.severity) query.set('severity', params.severity);
+    if (params?.status) query.set('status', params.status);
+    if (params?.category) query.set('category', params.category);
+    if (params?.analysisRunId) query.set('analysisRunId', params.analysisRunId);
+    if (params?.transactionId) query.set('transactionId', params.transactionId);
+    if (params?.page) query.set('page', String(params.page));
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return apiRequest<PaginatedIssuesResponse>(
+      `/projects/${projectId}/issues${qs ? `?${qs}` : ''}`,
+      { method: 'GET' },
+    );
+  },
+  get(projectId: string, issueId: string) {
+    return apiRequest<IssueDetailResponse>(
+      `/projects/${projectId}/issues/${issueId}`,
+      { method: 'GET' },
+    );
   },
 };
 

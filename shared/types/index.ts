@@ -391,3 +391,70 @@ export interface SimulationRunSummary {
   simulatedIssues: SimulatedIssueSnapshot[];
   createdAt: string;
 }
+
+export type TimelineEventState = 'SUCCESS' | 'ISSUE' | 'WARNING' | 'MISSING';
+
+export interface TimelineLinkedIssue {
+  id: string;
+  issueCode: string;
+  severity: SeverityLevel;
+  status: IssueStatus;
+  category: IssueCategory;
+  title: string;
+  description: string;
+  expectedBehavior: string;
+  actualBehavior: string;
+}
+
+export interface TimelineEventItem {
+  id: string;
+  kind: 'RECORD' | 'MISSING_PLACEHOLDER';
+  timestamp: string | null;
+  serviceName: string;
+  eventType: string;
+  status: string;
+  state: TimelineEventState;
+  amount?: number;
+  currency?: string;
+  transactionRecordId?: string;
+  eventId?: string;
+  rawPayload?: Record<string, unknown>;
+  violatingFields: string[];
+  linkedIssues: TimelineLinkedIssue[];
+  placeholderReason?: string;
+}
+
+export interface TransactionTimelineResponse {
+  transactionId: string;
+  projectId: string;
+  summary: {
+    totalEvents: number;
+    missingCount: number;
+    issueCount: number;
+    services: string[];
+    primaryAmount?: number;
+    primaryCurrency?: string;
+    findingSummary: string;
+  };
+  events: TimelineEventItem[];
+}
+
+export interface ExpectedActualDiff {
+  expected: string;
+  actual: string;
+  differingFields: string[];
+}
+
+export interface IssueDetailResponse {
+  issue: DetectedIssueSummary;
+  violatedRule: IntegrityRuleConfig | null;
+  diff: ExpectedActualDiff;
+  timeline: TimelineEventItem[];
+}
+
+export interface PaginatedIssuesResponse {
+  items: DetectedIssueSummary[];
+  total: number;
+  page: number;
+  limit: number;
+}

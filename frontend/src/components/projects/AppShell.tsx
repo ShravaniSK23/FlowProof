@@ -70,16 +70,14 @@ const NAV_ITEMS: readonly NavItem[] = [
     label: 'Transactions',
     href: (id) => `/projects/${id}/transactions`,
     icon: GitCommitHorizontal,
-    implemented: false,
-    phaseNote: 'Available in Phase 7',
+    implemented: true,
   },
   {
     key: 'issues',
     label: 'Issues',
     href: (id) => `/projects/${id}/issues`,
     icon: AlertTriangle,
-    implemented: false,
-    phaseNote: 'Available in Phase 7',
+    implemented: true,
   },
   {
     key: 'reports',

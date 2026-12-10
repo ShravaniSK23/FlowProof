@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useState, type FormEvent } from 'react';
 import { LogOut, Search, ShieldCheck } from 'lucide-react';
 import type { ProjectSummary } from '@flowproof/shared';
 import { Button, ThemeToggle, useToast } from '@/components/ui';
@@ -16,6 +17,15 @@ export function TopBar({ projects, activeProjectId }: TopBarProps) {
   const { user, logout } = useAuth();
   const { addToast } = useToast();
   const router = useRouter();
+  const [txnQuery, setTxnQuery] = useState('');
+
+  const handleTxnSearch = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!activeProjectId || !txnQuery.trim()) return;
+    router.push(
+      `/projects/${activeProjectId}/transactions?transactionId=${encodeURIComponent(txnQuery.trim())}`,
+    );
+  };
 
   const initials = user?.name
     ? user.name
@@ -71,13 +81,30 @@ export function TopBar({ projects, activeProjectId }: TopBarProps) {
       </div>
 
       <div className="flex items-center gap-2.5">
-        <div
-          className="hidden items-center gap-2 rounded-control border border-border bg-bg px-2.5 py-1 text-[13px] text-faint md:flex"
-          title="Transaction search becomes active in Phase 7"
-        >
-          <Search size={14} strokeWidth={1.75} aria-hidden="true" />
-          <span>Search TXN ID (Phase 7)</span>
-        </div>
+        {activeProjectId ? (
+          <form
+            onSubmit={handleTxnSearch}
+            className="hidden items-center gap-1.5 rounded-control border border-border bg-bg px-2.5 py-1 md:flex"
+          >
+            <Search
+              size={14}
+              strokeWidth={1.75}
+              className="text-muted"
+              aria-hidden="true"
+            />
+            <label htmlFor="global-txn-search" className="sr-only">
+              Search transaction ID
+            </label>
+            <input
+              id="global-txn-search"
+              type="search"
+              placeholder="Search TXN ID..."
+              value={txnQuery}
+              onChange={(e) => setTxnQuery(e.target.value)}
+              className="w-40 bg-transparent font-mono text-[12px] text-text placeholder:text-faint focus:outline-none"
+            />
+          </form>
+        ) : null}
 
         <ThemeToggle />
 

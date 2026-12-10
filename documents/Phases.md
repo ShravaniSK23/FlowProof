@@ -16,7 +16,7 @@ This document breaks FlowProof development into nine sequential, manageable phas
 - [x] **Phase 4:** Field Mapping, Normalisation & Transaction Correlation
 - [x] **Phase 5:** Integrity Rules & Transaction Integrity Engine
 - [x] **Phase 6:** Data-Driven Failure Simulation Engine
-- [ ] **Phase 7:** Transaction Timeline & Evidence Explorer
+- [x] **Phase 7:** Transaction Timeline & Evidence Explorer
 - [ ] **Phase 8:** Investigation Workflow, Reports, Audit History & Data Retention
 - [ ] **Phase 9:** End-to-End Testing, Security Hardening, Accessibility & Docker Deployment
 
@@ -279,27 +279,27 @@ Implement Mode B Failure Simulation so QA engineers and developers can apply con
 Build the chronological cross-service Transaction Timeline and Evidence Explorer so users can search any transaction by ID, inspect all events in time order, see missing or flagged events highlighted, and inspect raw supporting source records side-by-side with violated rules.
 
 ### Main Tasks
-- [ ] **Backend timeline & evidence APIs (`modules/transactions/`, `modules/issues/`):**
-  - [ ] Implement `/api/projects/:projectId/transactions` search (by `transaction_id`, filters by dataset/run/status/service, paginated).
-  - [ ] Implement `/api/projects/:projectId/transactions/:transactionId/timeline` returning merged chronological events across all services, flagged event links to `issues`, missing expected event placeholders (derived from rules/workflow), and plain-language finding explanations (`FR-TL-01`–`FR-TL-04`).
-  - [ ] Implement `/api/projects/:projectId/issues` (paginated, filterable by severity, status, category, analysis run) and `/api/projects/:projectId/issues/:issueId` (issue details, expected vs actual diff data, violated rule config, supporting evidence records, and mini-timeline).
-- [ ] **Frontend Transaction Timeline (`projects/[projectId]/transactions/`, `components/timeline/`):**
-  - [ ] Connect global transaction ID search in top bar and transaction search bar on `/transactions`.
-  - [ ] Build vertical chronological timeline (`Design.md` §9.6): monospace timestamps & IDs, tabular-nums currency amounts, state-coloured nodes with icons, dashed greyed placeholders for missing expected events, expandable flagged events with severity badge + explanation + "Open issue" link, service filter, and "show only problems" toggle.
-- [ ] **Frontend Evidence Viewer, Diff View & Issues List (`projects/[projectId]/issues/`, `components/issues/`):**
-  - [ ] Build slide-over **Evidence viewer** side panel (`Design.md` §8) showing source JSON record, highlighted violating fields, and copy-to-clipboard action.
-  - [ ] Build two-column **Expected vs Actual** diff component.
-  - [ ] Build `/issues` data table (sticky header, compact 40px rows, severity/status badges, filters, pagination) and `/issues/[issueId]` detail view (supporting records list opening the Evidence viewer, violated rule card, diff view, mini-timeline).
+- [x] **Backend timeline & evidence APIs (`modules/transactions/`, `modules/issues/`):**
+  - [x] Implement `/api/projects/:projectId/transactions` search (by `transaction_id`, filters by dataset/run/status/service, paginated).
+  - [x] Implement `/api/projects/:projectId/transactions/:transactionId/timeline` returning merged chronological events across all services, flagged event links to `issues`, missing expected event placeholders (derived from rules/workflow), and plain-language finding explanations (`FR-TL-01`–`FR-TL-04`).
+  - [x] Implement `/api/projects/:projectId/issues` (paginated, filterable by severity, status, category, analysis run) and `/api/projects/:projectId/issues/:issueId` (issue details, expected vs actual diff data, violated rule config, supporting evidence records, and mini-timeline).
+- [x] **Frontend Transaction Timeline (`projects/[projectId]/transactions/`, `components/timeline/`):**
+  - [x] Connect global transaction ID search in top bar and transaction search bar on `/transactions`.
+  - [x] Build vertical chronological timeline (`Design.md` §9.6): monospace timestamps & IDs, tabular-nums currency amounts, state-coloured nodes with icons, dashed greyed placeholders for missing expected events, expandable flagged events with severity badge + explanation + "Open issue" link, service filter, and "show only problems" toggle.
+- [x] **Frontend Evidence Viewer, Diff View & Issues List (`projects/[projectId]/issues/`, `components/issues/`):**
+  - [x] Build slide-over **Evidence viewer** side panel (`Design.md` §8) showing source JSON record, highlighted violating fields, and copy-to-clipboard action.
+  - [x] Build two-column **Expected vs Actual** diff component.
+  - [x] Build `/issues` data table (sticky header, compact 40px rows, severity/status badges, filters, pagination) and `/issues/[issueId]` detail view (supporting records list opening the Evidence viewer, violated rule card, diff view, mini-timeline).
 
 ### Testing Requirements
-- [ ] Unit tests for timeline merging/chronological sorting, missing-event placeholder generation, and expected/actual diff formatting.
-- [ ] Supertest integration tests for transaction search, timeline retrieval, issue filtering/pagination, and strict project-level tenant isolation.
-- [ ] Frontend component/UI tests (or verification) for timeline empty/loading/error states, "show only problems" toggle, and evidence viewer opening on event click.
+- [x] Unit tests for timeline merging/chronological sorting, missing-event placeholder generation, and expected/actual diff formatting.
+- [x] Supertest integration tests for transaction search, timeline retrieval, issue filtering/pagination, and strict project-level tenant isolation.
+- [x] Frontend component/UI tests (or verification) for timeline empty/loading/error states, "show only problems" toggle, and evidence viewer opening on event click.
 
 ### Completion Criteria
-- [ ] Searching any `transaction_id` displays a complete, chronological cross-service timeline with clear flags and missing-event placeholders.
-- [ ] Clicking any event or supporting record opens the Evidence viewer with highlighted fields and copyable JSON.
-- [ ] Every detected issue links cleanly between the Issues table, Issue detail view, Violated rule, and Transaction timeline.
+- [x] Searching any `transaction_id` displays a complete, chronological cross-service timeline with clear flags and missing-event placeholders.
+- [x] Clicking any event or supporting record opens the Evidence viewer with highlighted fields and copyable JSON.
+- [x] Every detected issue links cleanly between the Issues table, Issue detail view, Violated rule, and Transaction timeline.
 
 ---
 

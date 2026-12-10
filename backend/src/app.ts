@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { analysisRouter } from './modules/analysis/analysis.routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { datasetsRouter } from './modules/datasets/datasets.routes';
+import { issuesRouter } from './modules/issues/issues.routes';
 import { membershipsRouter } from './modules/memberships/memberships.routes';
 import { projectsRouter } from './modules/projects/projects.routes';
 import { rulesRouter } from './modules/rules/rules.routes';
@@ -60,6 +61,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/projects/:projectId/analysis', analysisRouter);
   app.use('/api/projects/:projectId/simulations', simulationsRouter);
   app.use('/api/projects/:projectId/transactions', transactionsRouter);
+  app.use('/api/projects/:projectId/issues', issuesRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
