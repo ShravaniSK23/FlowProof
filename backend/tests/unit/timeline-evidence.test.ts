@@ -228,4 +228,129 @@ describe('timeline-builder unit tests', () => {
       differingFields: ['timestamp', 'delay_seconds'],
     });
   });
+
+  it('recognises checkout/fulfillment against default workflow via central role resolution and shows missing ledger refund placeholder on FP3009', () => {
+    const completeTimeline = buildTransactionTimeline({
+      projectId: 'proj-1',
+      transactionId: 'FP3001',
+      workflow: ['Payment', 'Order', 'Ledger', 'Webhook'],
+      records: [
+        makeRecord({
+          id: 'r1',
+          transaction_id: 'FP3001',
+          service_name: 'checkout',
+          event_type: 'payment',
+          status: 'success',
+          timestamp: '2026-12-11T10:00:00.000Z',
+        }),
+        makeRecord({
+          id: 'r2',
+          transaction_id: 'FP3001',
+          service_name: 'ledger',
+          event_type: 'ledger_credit',
+          status: 'posted',
+          timestamp: '2026-12-11T10:00:02.000Z',
+        }),
+        makeRecord({
+          id: 'r3',
+          transaction_id: 'FP3001',
+          service_name: 'fulfillment',
+          event_type: 'order_confirmation',
+          status: 'confirmed',
+          timestamp: '2026-12-11T10:00:05.000Z',
+        }),
+        makeRecord({
+          id: 'r4',
+          transaction_id: 'FP3001',
+          service_name: 'webhook',
+          event_type: 'webhook_delivery',
+          status: 'delivered',
+          timestamp: '2026-12-11T10:00:08.000Z',
+        }),
+      ],
+      issues: [],
+    });
+
+    expect(completeTimeline.summary.missingCount).toBe(0);
+    expect(
+      completeTimeline.events.every(
+        (e) => e.kind === 'RECORD' && e.state === 'SUCCESS',
+      ),
+    ).toBe(true);
+
+    const fp3009Timeline = buildTransactionTimeline({
+      projectId: 'proj-1',
+      transactionId: 'FP3009',
+      workflow: ['Payment', 'Order', 'Ledger', 'Webhook'],
+      records: [
+        makeRecord({
+          id: 'r9-1',
+          transaction_id: 'FP3009',
+          service_name: 'checkout',
+          event_type: 'payment',
+          status: 'success',
+          timestamp: '2026-12-11T12:00:00.000Z',
+        }),
+        makeRecord({
+          id: 'r9-2',
+          transaction_id: 'FP3009',
+          service_name: 'ledger',
+          event_type: 'ledger_credit',
+          status: 'posted',
+          timestamp: '2026-12-11T12:00:02.000Z',
+        }),
+        makeRecord({
+          id: 'r9-3',
+          transaction_id: 'FP3009',
+          service_name: 'fulfillment',
+          event_type: 'order_confirmation',
+          status: 'confirmed',
+          timestamp: '2026-12-11T12:00:05.000Z',
+        }),
+        makeRecord({
+          id: 'r9-4',
+          transaction_id: 'FP3009',
+          service_name: 'webhook',
+          event_type: 'webhook_delivery',
+          status: 'delivered',
+          timestamp: '2026-12-11T12:00:08.000Z',
+        }),
+        makeRecord({
+          id: 'r9-5',
+          transaction_id: 'FP3009',
+          service_name: 'checkout',
+          event_type: 'refund',
+          status: 'refunded',
+          timestamp: '2026-12-11T12:05:00.000Z',
+        }),
+      ],
+      issues: [
+        makeIssue({
+          id: 'iss-ref-3009',
+          transactionId: 'FP3009',
+          category: 'REFUND_INCONSISTENCY',
+          title: 'Missing ledger refund for FP3009',
+          description:
+            'Refund recorded in payment service for FP3009, but no valid refund entry exists in the ledger.',
+          evidence: [
+            {
+              id: 'ev-ref',
+              transactionRecordId: 'r9-5',
+              serviceName: 'checkout',
+              violatingFields: ['event_type', 'status'],
+              recordSnapshot: { transaction_id: 'FP3009', event_type: 'refund' },
+            },
+          ],
+        }),
+      ],
+    });
+
+    const placeholders = fp3009Timeline.events.filter(
+      (e) => e.kind === 'MISSING_PLACEHOLDER',
+    );
+    expect(placeholders).toHaveLength(1);
+    expect(placeholders[0]?.placeholderReason).toBe(
+      'Expected: Ledger refund event, not found',
+    );
+  });
 });

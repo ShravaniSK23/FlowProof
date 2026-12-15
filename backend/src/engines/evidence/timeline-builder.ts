@@ -2,12 +2,20 @@ import type {
   DetectedIssueSummary,
   ExpectedActualDiff,
   NormalisedTransactionRecord,
+  ServiceRoleMappings,
   TimelineEventItem,
   TimelineEventState,
   TimelineLinkedIssue,
   TransactionTimelineResponse,
 } from '@flowproof/shared';
-import { matchesServiceName } from '../integrity/rule-evaluator';
+import {
+  classifyStatusForRole,
+  isRefundEvent,
+  matchesExpectedServiceOrRole,
+  matchesServiceName,
+  normalizeLogicalRole,
+  resolveRecordLogicalRole,
+} from '../correlation/service-role-resolver';
 
 export interface BuildTimelineInput {
   projectId: string;
@@ -15,6 +23,7 @@ export interface BuildTimelineInput {
   records: NormalisedTransactionRecord[];
   issues: DetectedIssueSummary[];
   workflow?: string[];
+  serviceMappings?: ServiceRoleMappings;
 }
 
 function toLinkedIssue(issue: DetectedIssueSummary): TimelineLinkedIssue {
@@ -34,6 +43,7 @@ function toLinkedIssue(issue: DetectedIssueSummary): TimelineLinkedIssue {
 function determineEventState(
   record: NormalisedTransactionRecord,
   linkedIssues: DetectedIssueSummary[],
+  serviceMappings?: ServiceRoleMappings,
 ): TimelineEventState {
   if (linkedIssues.length > 0) {
     const onlyDelayedWarning = linkedIssues.every(
@@ -41,16 +51,16 @@ function determineEventState(
     );
     return onlyDelayedWarning ? 'WARNING' : 'ISSUE';
   }
-  const upperStatus = record.status.trim().toUpperCase();
-  if (
-    upperStatus === 'FAILED' ||
-    upperStatus === 'FAILURE' ||
-    upperStatus === 'ERROR' ||
-    upperStatus === 'REJECTED'
-  ) {
+  const role = resolveRecordLogicalRole(record, serviceMappings);
+  const statusKind = classifyStatusForRole(
+    record.status,
+    role,
+    record.event_type,
+  );
+  if (statusKind === 'FAILED') {
     return 'ISSUE';
   }
-  if (upperStatus === 'PENDING' || upperStatus === 'PROCESSING') {
+  if (statusKind === 'PENDING') {
     return 'WARNING';
   }
   return 'SUCCESS';
@@ -102,7 +112,7 @@ export function buildTransactionTimeline(
       if (
         evList.length === 0 &&
         issue.affectedServices.some((svc) =>
-          matchesServiceName(rec.service_name, svc),
+          matchesExpectedServiceOrRole(rec, svc, input.serviceMappings),
         )
       ) {
         return true;
@@ -128,7 +138,7 @@ export function buildTransactionTimeline(
       serviceName: rec.service_name,
       eventType: rec.event_type,
       status: rec.status,
-      state: determineEventState(rec, matchingIssues),
+      state: determineEventState(rec, matchingIssues, input.serviceMappings),
       ...(rec.amount !== undefined ? { amount: rec.amount } : {}),
       ...(rec.currency ? { currency: rec.currency } : {}),
       ...(rec.id ? { transactionRecordId: rec.id } : {}),
@@ -140,19 +150,41 @@ export function buildTransactionTimeline(
   }
 
   // Generate missing-event placeholders from detected missing-record issues and workflow expectations
-  const addedMissingServices = new Set<string>();
+  const addedMissingKeys = new Set<string>();
 
   for (const issue of input.issues) {
+    if (
+      issue.category === 'REFUND_INCONSISTENCY' &&
+      issue.title.toLowerCase().includes('missing ledger')
+    ) {
+      const hasLedgerRefund = sortedRecords.some(
+        (r) =>
+          matchesExpectedServiceOrRole(r, 'ledger', input.serviceMappings) &&
+          isRefundEvent(r),
+      );
+      if (!hasLedgerRefund && !addedMissingKeys.has('ledger_refund')) {
+        addedMissingKeys.add('ledger_refund');
+        events.push({
+          id: `missing-ledger-refund-${issue.id}`,
+          kind: 'MISSING_PLACEHOLDER',
+          timestamp: null,
+          serviceName: 'ledger',
+          eventType: 'EXPECTED_EVENT_MISSING',
+          status: 'MISSING',
+          state: 'MISSING',
+          violatingFields: ['event_type', 'status'],
+          linkedIssues: [toLinkedIssue(issue)],
+          placeholderReason: 'Expected: Ledger refund event, not found',
+        });
+      }
+      continue;
+    }
+
     let missingSvc: string | null = null;
     if (issue.category === 'MISSING_LEDGER_RECORD') {
       missingSvc = 'ledger';
     } else if (issue.category === 'MISSING_ORDER') {
       missingSvc = 'order';
-    } else if (
-      issue.category === 'REFUND_INCONSISTENCY' &&
-      issue.title.toLowerCase().includes('missing ledger')
-    ) {
-      missingSvc = 'ledger';
     } else if (
       issue.category === 'CUSTOM_RULE_VIOLATION' &&
       issue.actualBehavior.toLowerCase().startsWith('missing ')
@@ -165,12 +197,12 @@ export function buildTransactionTimeline(
 
     if (
       missingSvc &&
-      !Array.from(presentServices).some((s) =>
-        matchesServiceName(s, missingSvc),
+      !sortedRecords.some((r) =>
+        matchesExpectedServiceOrRole(r, missingSvc, input.serviceMappings),
       ) &&
-      !addedMissingServices.has(missingSvc.toLowerCase())
+      !addedMissingKeys.has(missingSvc.toLowerCase())
     ) {
-      addedMissingServices.add(missingSvc.toLowerCase());
+      addedMissingKeys.add(missingSvc.toLowerCase());
       events.push({
         id: `missing-${missingSvc.toLowerCase()}-${issue.id}`,
         kind: 'MISSING_PLACEHOLDER',
@@ -189,14 +221,17 @@ export function buildTransactionTimeline(
   // Also check project workflow services if transaction exists and workflow includes services absent here
   if (sortedRecords.length > 0 && input.workflow && input.workflow.length > 0) {
     for (const wfService of input.workflow) {
-      const alreadyPresent = Array.from(presentServices).some((s) =>
-        matchesServiceName(s, wfService),
+      const alreadyPresent = sortedRecords.some((r) =>
+        matchesExpectedServiceOrRole(r, wfService, input.serviceMappings),
       );
-      const alreadyPlaceholder = Array.from(addedMissingServices).some((s) =>
-        matchesServiceName(s, wfService),
+      const wfRole = normalizeLogicalRole(wfService);
+      const alreadyPlaceholder = Array.from(addedMissingKeys).some(
+        (key) =>
+          matchesServiceName(key, wfService) ||
+          (wfRole !== null && normalizeLogicalRole(key) === wfRole),
       );
       if (!alreadyPresent && !alreadyPlaceholder) {
-        addedMissingServices.add(wfService.toLowerCase());
+        addedMissingKeys.add(wfService.toLowerCase());
         events.push({
           id: `missing-wf-${wfService.toLowerCase()}`,
           kind: 'MISSING_PLACEHOLDER',

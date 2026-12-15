@@ -240,4 +240,136 @@ describe('Timeline Explorer & Issues API integration', () => {
     );
     expect(outsiderDetail.status).toBe(403);
   });
+
+  it('detects FP3006/FP3008/FP3009 across checkout/fulfillment/ledger/webhook, omits false Missing Payment/Order, and returns >8 correlated transactions', async () => {
+    const fpProjRes = await ownerAgent.post('/api/projects').send({
+      name: 'FP3001-FP3009 Audit Suite',
+      environment: 'TESTING',
+      currency: 'INR',
+      workflow: ['Payment', 'Order', 'Ledger', 'Webhook'],
+    });
+    expect(fpProjRes.status).toBe(201);
+    const fpProjectId = fpProjRes.body.project.id as string;
+
+    const checkout = [
+      { transaction_id: 'FP3001', event_id: 'C1', service_name: 'checkout', event_type: 'payment', status: 'success', amount: 1250, currency: 'INR', timestamp: '2026-12-11T10:00:00Z' },
+      { transaction_id: 'FP3002', event_id: 'C2', service_name: 'checkout', event_type: 'payment', status: 'success', amount: 899, currency: 'INR', timestamp: '2026-12-11T10:15:00Z' },
+      { transaction_id: 'FP3003', event_id: 'C3', service_name: 'checkout', event_type: 'payment', status: 'success', amount: 2100, currency: 'INR', timestamp: '2026-12-11T10:30:00Z' },
+      { transaction_id: 'FP3004', event_id: 'C4', service_name: 'checkout', event_type: 'payment', status: 'success', amount: 450, currency: 'INR', timestamp: '2026-12-11T10:45:00Z' },
+      { transaction_id: 'FP3005', event_id: 'C5', service_name: 'checkout', event_type: 'payment', status: 'success', amount: 1575, currency: 'INR', timestamp: '2026-12-11T11:00:00Z' },
+      { transaction_id: 'FP3006', event_id: 'C6', service_name: 'checkout', event_type: 'payment', status: 'success', amount: 3200, currency: 'INR', timestamp: '2026-12-11T11:15:00Z' },
+      { transaction_id: 'FP3007', event_id: 'C7', service_name: 'checkout', event_type: 'payment', status: 'success', amount: 640, currency: 'INR', timestamp: '2026-12-11T11:30:00Z' },
+      { transaction_id: 'FP3008', event_id: 'C8', service_name: 'checkout', event_type: 'payment', status: 'success', amount: 980, currency: 'INR', timestamp: '2026-12-11T11:45:00Z' },
+      { transaction_id: 'FP3009', event_id: 'C9', service_name: 'checkout', event_type: 'payment', status: 'success', amount: 1499, currency: 'INR', timestamp: '2026-12-11T12:00:00Z' },
+      { transaction_id: 'FP3009-R', event_id: 'C9R', service_name: 'checkout', event_type: 'refund', status: 'refunded', amount: 1499, currency: 'INR', timestamp: '2026-12-11T12:05:00Z' },
+    ];
+    // Fix FP3009-R transaction_id
+    checkout[9]!.transaction_id = 'FP3009';
+
+    const ledger = [
+      { transaction_id: 'FP3001', event_id: 'L1', service_name: 'ledger', event_type: 'ledger_credit', status: 'posted', amount: 1250, currency: 'INR', timestamp: '2026-12-11T10:00:02Z' },
+      { transaction_id: 'FP3002', event_id: 'L2', service_name: 'ledger', event_type: 'ledger_credit', status: 'posted', amount: 899, currency: 'INR', timestamp: '2026-12-11T10:15:02Z' },
+      { transaction_id: 'FP3002', event_id: 'L2B', service_name: 'ledger', event_type: 'ledger_credit', status: 'posted', amount: 899, currency: 'INR', timestamp: '2026-12-11T10:15:03Z' },
+      { transaction_id: 'FP3004', event_id: 'L4', service_name: 'ledger', event_type: 'ledger_credit', status: 'posted', amount: 400, currency: 'INR', timestamp: '2026-12-11T10:45:02Z' },
+      { transaction_id: 'FP3005', event_id: 'L5', service_name: 'ledger', event_type: 'ledger_credit', status: 'posted', amount: 1575, currency: 'INR', timestamp: '2026-12-11T11:11:00Z' },
+      { transaction_id: 'FP3006', event_id: 'L6', service_name: 'ledger', event_type: 'ledger_credit', status: 'posted', amount: 3200, currency: 'INR', timestamp: '2026-12-11T11:15:02Z' },
+      { transaction_id: 'FP3007', event_id: 'L7', service_name: 'ledger', event_type: 'ledger_credit', status: 'posted', amount: 640, currency: 'INR', timestamp: '2026-12-11T11:30:02Z' },
+      { transaction_id: 'FP3008', event_id: 'L8', service_name: 'ledger', event_type: 'ledger_credit', status: 'posted', amount: 980, currency: 'INR', timestamp: '2026-12-11T11:44:55Z' },
+      { transaction_id: 'FP3009', event_id: 'L9', service_name: 'ledger', event_type: 'ledger_credit', status: 'posted', amount: 1499, currency: 'INR', timestamp: '2026-12-11T12:00:02Z' },
+    ];
+    const fulfillment = [
+      { transaction_id: 'FP3001', event_id: 'F1', service_name: 'fulfillment', event_type: 'order_confirmation', status: 'confirmed', amount: 1250, currency: 'INR', timestamp: '2026-12-11T10:00:05Z' },
+      { transaction_id: 'FP3002', event_id: 'F2', service_name: 'fulfillment', event_type: 'order_confirmation', status: 'confirmed', amount: 899, currency: 'INR', timestamp: '2026-12-11T10:15:05Z' },
+      { transaction_id: 'FP3003', event_id: 'F3', service_name: 'fulfillment', event_type: 'order_confirmation', status: 'confirmed', amount: 2100, currency: 'INR', timestamp: '2026-12-11T10:30:05Z' },
+      { transaction_id: 'FP3004', event_id: 'F4', service_name: 'fulfillment', event_type: 'order_confirmation', status: 'confirmed', amount: 450, currency: 'INR', timestamp: '2026-12-11T10:45:05Z' },
+      { transaction_id: 'FP3005', event_id: 'F5', service_name: 'fulfillment', event_type: 'order_confirmation', status: 'confirmed', amount: 1575, currency: 'INR', timestamp: '2026-12-11T11:00:05Z' },
+      { transaction_id: 'FP3006', event_id: 'F6', service_name: 'fulfillment', event_type: 'order_confirmation', status: 'failed', amount: 3200, currency: 'INR', timestamp: '2026-12-11T11:15:05Z' },
+      { transaction_id: 'FP3007', event_id: 'F7', service_name: 'fulfillment', event_type: 'order_confirmation', status: 'confirmed', amount: 640, currency: 'INR', timestamp: '2026-12-11T11:30:05Z' },
+      { transaction_id: 'FP3008', event_id: 'F8', service_name: 'fulfillment', event_type: 'order_confirmation', status: 'confirmed', amount: 980, currency: 'INR', timestamp: '2026-12-11T11:45:05Z' },
+      { transaction_id: 'FP3009', event_id: 'F9', service_name: 'fulfillment', event_type: 'order_confirmation', status: 'confirmed', amount: 1499, currency: 'INR', timestamp: '2026-12-11T12:00:05Z' },
+    ];
+    const webhook = [
+      { transaction_id: 'FP3001', event_id: 'W1', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 1250, currency: 'INR', timestamp: '2026-12-11T10:00:08Z' },
+      { transaction_id: 'FP3002', event_id: 'W2', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 899, currency: 'INR', timestamp: '2026-12-11T10:15:08Z' },
+      { transaction_id: 'FP3003', event_id: 'W3', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 2100, currency: 'INR', timestamp: '2026-12-11T10:30:08Z' },
+      { transaction_id: 'FP3004', event_id: 'W4', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 450, currency: 'INR', timestamp: '2026-12-11T10:45:08Z' },
+      { transaction_id: 'FP3005', event_id: 'W5', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 1575, currency: 'INR', timestamp: '2026-12-11T11:00:08Z' },
+      { transaction_id: 'FP3006', event_id: 'W6', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 3200, currency: 'INR', timestamp: '2026-12-11T11:15:08Z' },
+      { transaction_id: 'FP3007', event_id: 'W7', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 640, currency: 'INR', timestamp: '2026-12-11T11:30:08Z' },
+      { transaction_id: 'FP3007', event_id: 'W7', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 640, currency: 'INR', timestamp: '2026-12-11T11:30:12Z' },
+      { transaction_id: 'FP3008', event_id: 'W8', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 980, currency: 'INR', timestamp: '2026-12-11T11:45:08Z' },
+      { transaction_id: 'FP3009', event_id: 'W9', service_name: 'webhook', event_type: 'webhook_delivery', status: 'delivered', amount: 1499, currency: 'INR', timestamp: '2026-12-11T12:00:08Z' },
+    ];
+
+    const up = await ownerAgent
+      .post(`/api/projects/${fpProjectId}/datasets`)
+      .field('name', 'FP1-9 Dataset')
+      .attach('files', Buffer.from(JSON.stringify(checkout)), 'checkout.json')
+      .attach('files', Buffer.from(JSON.stringify(ledger)), 'ledger.json')
+      .attach('files', Buffer.from(JSON.stringify(fulfillment)), 'fulfillment.json')
+      .attach('files', Buffer.from(JSON.stringify(webhook)), 'webhook.json');
+    expect(up.status).toBe(201);
+    const fpDsId = up.body.dataset.id as string;
+
+    const norm = await ownerAgent
+      .post(`/api/projects/${fpProjectId}/datasets/${fpDsId}/normalise`)
+      .send({ mapping: {}, defaultCurrency: 'INR' });
+    expect(norm.status).toBe(200);
+
+    const runRes = await ownerAgent
+      .post(`/api/projects/${fpProjectId}/analysis`)
+      .send({ datasetId: fpDsId });
+    expect(runRes.status).toBe(201);
+
+    const issuesRes = await ownerAgent.get(
+      `/api/projects/${fpProjectId}/issues?limit=50`,
+    );
+    expect(issuesRes.status).toBe(200);
+    const issuesByTxn = (txn: string) =>
+      (issuesRes.body.items as Array<{ transactionId: string; category: string }>)
+        .filter((i) => i.transactionId === txn)
+        .map((i) => i.category);
+
+    expect(issuesByTxn('FP3001')).toEqual([]);
+    expect(issuesByTxn('FP3002')).toEqual(['DUPLICATE_LEDGER_ENTRY']);
+    expect(issuesByTxn('FP3003')).toEqual(['MISSING_LEDGER_RECORD']);
+    expect(issuesByTxn('FP3004')).toEqual(['AMOUNT_MISMATCH']);
+    expect(issuesByTxn('FP3005')).toEqual(['DELAYED_EVENT']);
+    expect(issuesByTxn('FP3006')).toEqual(['STATUS_INCONSISTENCY']);
+    expect(issuesByTxn('FP3007')).toEqual(['DUPLICATE_WEBHOOK']);
+    expect(issuesByTxn('FP3008')).toEqual(['UNEXPECTED_SEQUENCE']);
+    expect(issuesByTxn('FP3009')).toEqual(['REFUND_INCONSISTENCY']);
+
+    const corrRes = await ownerAgent.get(
+      `/api/projects/${fpProjectId}/transactions/correlated?page=1&limit=50`,
+    );
+    expect(corrRes.status).toBe(200);
+    expect(corrRes.body.total).toBe(9);
+    expect(
+      (corrRes.body.items as Array<{ transactionId: string }>).map(
+        (i) => i.transactionId,
+      ),
+    ).toContain('FP3009');
+
+    const fp3001Timeline = await ownerAgent.get(
+      `/api/projects/${fpProjectId}/transactions/FP3001/timeline`,
+    );
+    expect(fp3001Timeline.status).toBe(200);
+    expect(fp3001Timeline.body.summary.missingCount).toBe(0);
+
+    const fp3009Timeline = await ownerAgent.get(
+      `/api/projects/${fpProjectId}/transactions/FP3009/timeline`,
+    );
+    expect(fp3009Timeline.status).toBe(200);
+    expect(
+      (fp3009Timeline.body.events as Array<{ kind: string; serviceName: string; placeholderReason?: string }>)
+        .filter((e) => e.kind === 'MISSING_PLACEHOLDER')
+        .map((e) => e.placeholderReason),
+    ).toEqual(['Expected: Ledger refund event, not found']);
+
+    await fs.promises.rm(path.join(getUploadsRoot(), fpProjectId), {
+      recursive: true,
+      force: true,
+    });
+  });
 });

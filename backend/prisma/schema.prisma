@@ -98,6 +98,7 @@ model Project {
   description         String?
   environment         ProjectEnvironment @default(DEVELOPMENT)
   workflow            String[]
+  serviceMappings     Json               @default("{}") @map("service_mappings")
   currency            String             @default("INR")
   zipRetentionDays    Int                @default(7) @map("zip_retention_days")
   recordRetentionDays Int                @default(90) @map("record_retention_days")

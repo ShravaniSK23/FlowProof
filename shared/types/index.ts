@@ -92,6 +92,7 @@ export interface ProjectSummary {
   description: string | null;
   environment: ProjectEnvironment;
   workflow: string[];
+  serviceMappings?: ServiceRoleMappings;
   currency: string;
   zipRetentionDays: number;
   recordRetentionDays: number;
@@ -240,6 +241,10 @@ export type RuleConditionType =
   | 'UNIQUE'
   | 'COMPARE'
   | 'SEQUENCE_DELAY';
+
+export type LogicalServiceRole = 'payment' | 'order' | 'ledger' | 'webhook';
+
+export type ServiceRoleMappings = Record<string, LogicalServiceRole>;
 
 export type IssueCategory =
   | 'DUPLICATE_LEDGER_ENTRY'

@@ -43,6 +43,10 @@ function TransactionsPageInner() {
   const [recentTxns, setRecentTxns] = useState<CorrelatedTransactionSummary[]>(
     [],
   );
+  const [correlatedTotal, setCorrelatedTotal] = useState(0);
+  const [correlatedPage, setCorrelatedPage] = useState(1);
+  const [loadingMoreTxns, setLoadingMoreTxns] = useState(false);
+  const [selectorFilter, setSelectorFilter] = useState('');
   const [searchInput, setSearchInput] = useState(queryTxnId);
   const [timeline, setTimeline] = useState<TransactionTimelineResponse | null>(
     null,
@@ -94,12 +98,14 @@ function TransactionsPageInner() {
         const [projRes, listRes, corrRes] = await Promise.all([
           projectsApi.get(projectId),
           projectsApi.list(),
-          transactionsApi.correlated(projectId),
+          transactionsApi.correlated(projectId, { page: 1, limit: 50 }),
         ]);
         if (cancelled) return;
         setProject(projRes.project);
         setProjects(listRes.projects);
-        setRecentTxns(corrRes.items.slice(0, 20));
+        setRecentTxns(corrRes.items);
+        setCorrelatedTotal(corrRes.total);
+        setCorrelatedPage(1);
 
         const target = queryTxnId || corrRes.items[0]?.transactionId || '';
         setSearchInput(target);
@@ -120,6 +126,29 @@ function TransactionsPageInner() {
       cancelled = true;
     };
   }, [authLoading, user, projectId, queryTxnId, router, loadTimelineFor]);
+
+  const handleLoadMoreTransactions = async () => {
+    if (loadingMoreTxns || recentTxns.length >= correlatedTotal) return;
+    setLoadingMoreTxns(true);
+    try {
+      const nextPage = correlatedPage + 1;
+      const res = await transactionsApi.correlated(projectId, {
+        page: nextPage,
+        limit: 50,
+      });
+      setRecentTxns((prev) => {
+        const seen = new Set(prev.map((item) => item.transactionId));
+        const additions = res.items.filter(
+          (item) => !seen.has(item.transactionId),
+        );
+        return [...prev, ...additions];
+      });
+      setCorrelatedTotal(res.total);
+      setCorrelatedPage(nextPage);
+    } finally {
+      setLoadingMoreTxns(false);
+    }
+  };
 
   const handleSearchSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -190,27 +219,60 @@ function TransactionsPageInner() {
       </div>
 
       {recentTxns.length > 0 ? (
-        <div className="mb-6 flex flex-wrap items-center gap-2">
-          <span className="text-[12px] font-medium text-muted">
-            Correlated transactions:
-          </span>
-          {recentTxns.slice(0, 8).map((txn) => (
-            <button
-              key={txn.transactionId}
-              type="button"
-              onClick={() => {
-                setSearchInput(txn.transactionId);
-                void loadTimelineFor(txn.transactionId);
-              }}
-              className={`rounded-control border px-2.5 py-1 font-mono text-[12px] transition-colors ${
-                timeline?.transactionId === txn.transactionId
-                  ? 'border-brand-600 bg-brand-50 text-brand-600'
-                  : 'border-border bg-surface text-text hover:border-brand-600/50'
-              }`}
-            >
-              {txn.transactionId}
-            </button>
-          ))}
+        <div className="mb-6 flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-muted">
+              Correlated transactions ({recentTxns.length}
+              {correlatedTotal > recentTxns.length
+                ? ` of ${correlatedTotal}`
+                : ''}
+              ):
+            </span>
+            {recentTxns.length > 10 || selectorFilter.trim().length > 0 ? (
+              <input
+                type="search"
+                aria-label="Filter correlated transactions"
+                placeholder="Filter list..."
+                value={selectorFilter}
+                onChange={(e) => setSelectorFilter(e.target.value)}
+                className="h-7 w-44 rounded-control border border-border bg-surface px-2.5 font-mono text-[12px] text-text placeholder:text-faint focus:border-brand-600 focus:outline-none"
+              />
+            ) : null}
+          </div>
+          <div className="flex max-h-32 flex-wrap items-center gap-2 overflow-y-auto pr-1">
+            {recentTxns
+              .filter((txn) => {
+                const q = selectorFilter.trim().toLowerCase();
+                return !q || txn.transactionId.toLowerCase().includes(q);
+              })
+              .map((txn) => (
+                <button
+                  key={txn.transactionId}
+                  type="button"
+                  onClick={() => {
+                    setSearchInput(txn.transactionId);
+                    void loadTimelineFor(txn.transactionId);
+                  }}
+                  className={`rounded-control border px-2.5 py-1 font-mono text-[12px] transition-colors ${
+                    timeline?.transactionId === txn.transactionId
+                      ? 'border-brand-600 bg-brand-50 text-brand-600'
+                      : 'border-border bg-surface text-text hover:border-brand-600/50'
+                  }`}
+                >
+                  {txn.transactionId}
+                </button>
+              ))}
+            {recentTxns.length < correlatedTotal ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={loadingMoreTxns}
+                onClick={() => void handleLoadMoreTransactions()}
+              >
+                {loadingMoreTxns ? 'Loading...' : 'Show more'}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

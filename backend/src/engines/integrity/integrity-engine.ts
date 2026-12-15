@@ -2,6 +2,7 @@ import type {
   IntegrityRuleConfig,
   IssueCategory,
   NormalisedTransactionRecord,
+  ServiceRoleMappings,
   SeverityLevel,
 } from '@flowproof/shared';
 import { correlateTransactions } from '../correlation/correlation-engine';
@@ -14,6 +15,7 @@ export interface AnalyzeIntegrityInput {
   datasetId: string;
   records: NormalisedTransactionRecord[];
   rules: IntegrityRuleConfig[];
+  serviceMappings?: ServiceRoleMappings;
 }
 
 export interface DetectedIssueResult {
@@ -55,7 +57,11 @@ export interface IntegrityAnalysisResult {
 export const integrityEngine = {
   analyze(input: AnalyzeIntegrityInput): IntegrityAnalysisResult {
     const correlation = correlateTransactions(input.records);
-    const evaluation = evaluateRulesAcrossGroups(correlation.groups, input.rules);
+    const evaluation = evaluateRulesAcrossGroups(
+      correlation.groups,
+      input.rules,
+      input.serviceMappings,
+    );
 
     const ruleByKey = new Map(input.rules.map((r) => [r.ruleKey, r]));
 

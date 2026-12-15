@@ -2,13 +2,24 @@ import {
   MVP_DEFAULTS,
   type IntegrityRuleConfig,
   type IssueCategory,
+  type LogicalServiceRole,
   type NormalisedTransactionRecord,
+  type ServiceRoleMappings,
 } from '@flowproof/shared';
 import type { CorrelatedTransactionGroup } from '../correlation/correlation-engine';
+import {
+  classifyStatusForRole,
+  isRefundEvent,
+  matchesExpectedServiceOrRole,
+  matchesServiceName,
+  resolveRecordLogicalRole,
+} from '../correlation/service-role-resolver';
 import {
   buildEvidenceSnapshots,
   type EvidenceSnapshotDraft,
 } from '../evidence/evidence-builder';
+
+export { matchesServiceName };
 
 export interface ViolationDraft {
   ruleId: string | null;
@@ -32,79 +43,50 @@ export interface RuleEvaluationOutcome {
   violations: ViolationDraft[];
 }
 
-const SUCCESS_STATUSES = new Set([
-  'SUCCESS',
-  'SUCCEEDED',
-  'COMPLETED',
-  'PAID',
-  'CAPTURED',
-  'CONFIRMED',
-  'PROCESSED',
-  'CREDITED',
-  'OK',
-]);
-
-const FAILED_STATUSES = new Set([
-  'FAILED',
-  'FAILURE',
-  'DECLINED',
-  'ERROR',
-  'CANCELLED',
-  'CANCELED',
-  'REJECTED',
-]);
-
-const PENDING_STATUSES = new Set([
-  'PENDING',
-  'PROCESSING',
-  'INITIATED',
-  'AWAITING',
-]);
-
 function normUpper(val: string | undefined | null): string {
   return (val ?? '').trim().toUpperCase();
 }
 
-export function matchesServiceName(
-  actualService: string,
-  expectedService: string | null | undefined,
+function isRecordSuccess(
+  rec: NormalisedTransactionRecord,
+  serviceMappings?: ServiceRoleMappings,
+  fallbackRole?: LogicalServiceRole,
 ): boolean {
-  if (!expectedService) return false;
-  const actual = actualService.trim().toLowerCase();
-  const expected = expectedService.trim().toLowerCase();
-  if (actual === expected) return true;
-  const stripSuffix = (s: string) =>
-    s
-      .replace(/[_-]?(service|svc|gateway|api)$/i, '')
-      .replace(/s$/i, '');
-  return stripSuffix(actual) === stripSuffix(expected);
+  const role =
+    resolveRecordLogicalRole(rec, serviceMappings) ?? fallbackRole ?? null;
+  return classifyStatusForRole(rec.status, role, rec.event_type) === 'SUCCESS';
 }
 
-function isSuccessStatus(status: string): boolean {
-  return SUCCESS_STATUSES.has(normUpper(status));
+function isRecordFailed(
+  rec: NormalisedTransactionRecord,
+  serviceMappings?: ServiceRoleMappings,
+  fallbackRole?: LogicalServiceRole,
+): boolean {
+  const role =
+    resolveRecordLogicalRole(rec, serviceMappings) ?? fallbackRole ?? null;
+  return classifyStatusForRole(rec.status, role, rec.event_type) === 'FAILED';
 }
 
-function isFailedStatus(status: string): boolean {
-  return FAILED_STATUSES.has(normUpper(status));
+function isRecordPending(
+  rec: NormalisedTransactionRecord,
+  serviceMappings?: ServiceRoleMappings,
+  fallbackRole?: LogicalServiceRole,
+): boolean {
+  const role =
+    resolveRecordLogicalRole(rec, serviceMappings) ?? fallbackRole ?? null;
+  return classifyStatusForRole(rec.status, role, rec.event_type) === 'PENDING';
 }
 
-function isPendingStatus(status: string): boolean {
-  return PENDING_STATUSES.has(normUpper(status));
-}
-
-function isRefundRecord(rec: NormalisedTransactionRecord): boolean {
-  const et = normUpper(rec.event_type);
-  const st = normUpper(rec.status);
-  return et.includes('REFUND') || st.includes('REFUND');
-}
-
-function isLedgerCreditRecord(rec: NormalisedTransactionRecord): boolean {
-  if (isRefundRecord(rec)) return false;
+function isLedgerCreditRecord(
+  rec: NormalisedTransactionRecord,
+  serviceMappings?: ServiceRoleMappings,
+): boolean {
+  if (isRefundEvent(rec)) return false;
   const et = normUpper(rec.event_type);
   const st = normUpper(rec.status);
   if (et.includes('DEBIT') || st.includes('DEBIT')) return false;
-  if (isFailedStatus(rec.status)) return false;
-  return et.includes('CREDIT') || isSuccessStatus(rec.status);
+  if (isRecordFailed(rec, serviceMappings, 'ledger')) return false;
+  return et.includes('CREDIT') || isRecordSuccess(rec, serviceMappings, 'ledger');
 }
 
 function getFieldValue(
@@ -171,32 +153,38 @@ function makeViolation(
 function evaluatePredefinedRuleForGroup(
   rule: IntegrityRuleConfig,
   group: CorrelatedTransactionGroup,
+  serviceMappings?: ServiceRoleMappings,
 ): { outcome: 'PASS' | 'FAIL' | 'INCONCLUSIVE'; violation?: ViolationDraft } {
   const txnId = group.transactionId;
   const srcService = rule.sourceService ?? 'payment';
   const tgtService = rule.targetService ?? 'ledger';
 
   const payments = group.records.filter((r) =>
-    matchesServiceName(r.service_name, 'payment'),
+    matchesExpectedServiceOrRole(r, 'payment', serviceMappings),
   );
   const orders = group.records.filter((r) =>
-    matchesServiceName(r.service_name, 'order'),
+    matchesExpectedServiceOrRole(r, 'order', serviceMappings),
   );
   const ledgers = group.records.filter((r) =>
-    matchesServiceName(r.service_name, 'ledger'),
+    matchesExpectedServiceOrRole(r, 'ledger', serviceMappings),
   );
   const webhooks = group.records.filter((r) =>
-    matchesServiceName(r.service_name, 'webhook'),
+    matchesExpectedServiceOrRole(r, 'webhook', serviceMappings),
   );
 
   switch (rule.ruleKey) {
     case 'PREDEFINED_DUPLICATE_LEDGER': {
-      const ledgerCredits = ledgers.filter(isLedgerCreditRecord);
+      const ledgerCredits = ledgers.filter((l) =>
+        isLedgerCreditRecord(l, serviceMappings),
+      );
       if (ledgerCredits.length === 0) {
         return { outcome: 'INCONCLUSIVE' };
       }
       if (ledgerCredits.length > 1) {
-        const supporting = [...ledgerCredits, ...payments.filter((p) => !isRefundRecord(p))];
+        const supporting = [
+          ...ledgerCredits,
+          ...payments.filter((p) => !isRefundEvent(p)),
+        ];
         return {
           outcome: 'FAIL',
           violation: makeViolation(
@@ -218,12 +206,14 @@ function evaluatePredefinedRuleForGroup(
 
     case 'PREDEFINED_MISSING_LEDGER': {
       const successfulPayments = payments.filter(
-        (p) => !isRefundRecord(p) && isSuccessStatus(p.status),
+        (p) => !isRefundEvent(p) && isRecordSuccess(p, serviceMappings, 'payment'),
       );
       if (successfulPayments.length === 0) {
         return { outcome: 'INCONCLUSIVE' };
       }
-      const ledgerCredits = ledgers.filter(isLedgerCreditRecord);
+      const ledgerCredits = ledgers.filter((l) =>
+        isLedgerCreditRecord(l, serviceMappings),
+      );
       if (ledgerCredits.length === 0) {
         return {
           outcome: 'FAIL',
@@ -246,9 +236,11 @@ function evaluatePredefinedRuleForGroup(
 
     case 'PREDEFINED_AMOUNT_MISMATCH': {
       const pay = payments.find(
-        (p) => !isRefundRecord(p) && isSuccessStatus(p.status),
+        (p) => !isRefundEvent(p) && isRecordSuccess(p, serviceMappings, 'payment'),
       );
-      const ledgerCredit = ledgers.find(isLedgerCreditRecord);
+      const ledgerCredit = ledgers.find((l) =>
+        isLedgerCreditRecord(l, serviceMappings),
+      );
       if (!pay || !ledgerCredit) {
         return { outcome: 'INCONCLUSIVE' };
       }
@@ -281,16 +273,20 @@ function evaluatePredefinedRuleForGroup(
     }
 
     case 'PREDEFINED_STATUS_INCONSISTENCY': {
-      const pay = payments.find((p) => !isRefundRecord(p));
-      const order = orders[0];
+      const pay = payments.find((p) => !isRefundEvent(p));
+      const order =
+        orders.find((o) => isRecordFailed(o, serviceMappings, 'order')) ??
+        orders.find((o) => isRecordPending(o, serviceMappings, 'order')) ??
+        orders[0];
       if (!pay || !order) {
         return { outcome: 'INCONCLUSIVE' };
       }
-      const paySucceeded = isSuccessStatus(pay.status);
-      const payFailed = isFailedStatus(pay.status);
-      const ordSucceeded = isSuccessStatus(order.status);
+      const paySucceeded = isRecordSuccess(pay, serviceMappings, 'payment');
+      const payFailed = isRecordFailed(pay, serviceMappings, 'payment');
+      const ordSucceeded = isRecordSuccess(order, serviceMappings, 'order');
       const ordFailedOrPending =
-        isFailedStatus(order.status) || isPendingStatus(order.status);
+        isRecordFailed(order, serviceMappings, 'order') ||
+        isRecordPending(order, serviceMappings, 'order');
 
       if ((paySucceeded && ordFailedOrPending) || (payFailed && ordSucceeded)) {
         return {
@@ -313,7 +309,7 @@ function evaluatePredefinedRuleForGroup(
     }
 
     case 'PREDEFINED_MISSING_ORDER': {
-      const pay = payments.find((p) => !isRefundRecord(p));
+      const pay = payments.find((p) => !isRefundEvent(p));
       if (!pay) {
         return { outcome: 'INCONCLUSIVE' };
       }
@@ -386,9 +382,11 @@ function evaluatePredefinedRuleForGroup(
         return { outcome: 'INCONCLUSIVE' };
       }
 
-      // 1) Check chronological order anomalies (e.g., ledger credit before payment, or success after refund/failure)
-      const firstPay = payments.find((p) => !isRefundRecord(p));
-      const firstCredit = ledgers.find(isLedgerCreditRecord);
+      // 1) Check chronological order anomalies (downstream ledger/order/webhook before payment)
+      const firstPay = payments.find((p) => !isRefundEvent(p));
+      const firstCredit = ledgers.find((l) =>
+        isLedgerCreditRecord(l, serviceMappings),
+      );
       if (
         firstPay &&
         firstCredit &&
@@ -410,14 +408,44 @@ function evaluatePredefinedRuleForGroup(
         };
       }
 
-      // Also detect success events occurring after a failure or refund
+      if (firstPay) {
+        const payMs = Date.parse(firstPay.timestamp);
+        const earliestDownstream = [...orders, ...webhooks]
+          .filter((r) => !isRefundEvent(r) && Date.parse(r.timestamp) < payMs)
+          .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))[0];
+        if (earliestDownstream) {
+          return {
+            outcome: 'FAIL',
+            violation: makeViolation(
+              rule,
+              txnId,
+              'UNEXPECTED_SEQUENCE',
+              `Unexpected event sequence for ${txnId}`,
+              `Downstream ${earliestDownstream.service_name}:${earliestDownstream.event_type} occurred at ${earliestDownstream.timestamp} before payment at ${firstPay.timestamp}.`,
+              'Payment must precede downstream order and webhook events.',
+              `${earliestDownstream.service_name} timestamp (${earliestDownstream.timestamp}) precedes payment (${firstPay.timestamp}).`,
+              [earliestDownstream, firstPay],
+              ['timestamp', 'event_type'],
+            ),
+          };
+        }
+      }
+
+      // Also detect core completion events occurring after a failure or refund
+      // Webhook delivery receipts are excluded so failure notification webhooks do not cause false positives
       let seenTerminalFailureOrRefund: NormalisedTransactionRecord | null = null;
       for (const rec of group.records) {
-        if (isRefundRecord(rec) || isFailedStatus(rec.status)) {
+        const role = resolveRecordLogicalRole(rec, serviceMappings);
+        if (role === 'webhook') {
+          continue;
+        }
+        const recFailed = isRecordFailed(rec, serviceMappings);
+        const recSucceeded = isRecordSuccess(rec, serviceMappings);
+        if (isRefundEvent(rec) || recFailed) {
           if (!seenTerminalFailureOrRefund) {
             seenTerminalFailureOrRefund = rec;
           }
-        } else if (seenTerminalFailureOrRefund && isSuccessStatus(rec.status)) {
+        } else if (seenTerminalFailureOrRefund && recSucceeded) {
           return {
             outcome: 'FAIL',
             violation: makeViolation(
@@ -435,14 +463,15 @@ function evaluatePredefinedRuleForGroup(
         }
       }
 
-      // 2) Check delay threshold between events (preferring configured source->target, else consecutive)
+      // 2) Check delay threshold between forward non-refund events
       const thresholdSec =
         rule.thresholdSeconds ?? MVP_DEFAULTS.DEFAULT_DELAY_THRESHOLD_SECONDS;
-      const srcRecs = group.records.filter((r) =>
-        matchesServiceName(r.service_name, srcService),
+      const forwardRecords = group.records.filter((r) => !isRefundEvent(r));
+      const srcRecs = forwardRecords.filter((r) =>
+        matchesExpectedServiceOrRole(r, srcService, serviceMappings),
       );
-      const tgtRecs = group.records.filter((r) =>
-        matchesServiceName(r.service_name, tgtService),
+      const tgtRecs = forwardRecords.filter((r) =>
+        matchesExpectedServiceOrRole(r, tgtService, serviceMappings),
       );
 
       if (srcRecs.length > 0 && tgtRecs.length > 0) {
@@ -467,9 +496,9 @@ function evaluatePredefinedRuleForGroup(
         }
       }
 
-      for (let i = 1; i < group.records.length; i += 1) {
-        const prev = group.records[i - 1]!;
-        const curr = group.records[i]!;
+      for (let i = 1; i < forwardRecords.length; i += 1) {
+        const prev = forwardRecords[i - 1]!;
+        const curr = forwardRecords[i]!;
         const deltaSec =
           (Date.parse(curr.timestamp) - Date.parse(prev.timestamp)) / 1000;
         if (deltaSec > thresholdSec) {
@@ -494,14 +523,28 @@ function evaluatePredefinedRuleForGroup(
     }
 
     case 'PREDEFINED_REFUND_INCONSISTENCY': {
-      const payRefunds = payments.filter(isRefundRecord);
-      const ledgerRefunds = ledgers.filter(isRefundRecord);
+      const payRefunds = payments.filter((p) => isRefundEvent(p));
+      const ledgerRefunds = ledgers.filter((l) => isRefundEvent(l));
 
       if (payRefunds.length === 0 && ledgerRefunds.length === 0) {
         return { outcome: 'INCONCLUSIVE' };
       }
 
-      if (payRefunds.length > 0 && ledgerRefunds.length === 0) {
+      const validPayRefunds = payRefunds.filter(
+        (r) => !isRecordFailed(r, serviceMappings, 'payment'),
+      );
+      const validLedgerRefunds = ledgerRefunds.filter(
+        (r) => !isRecordFailed(r, serviceMappings, 'ledger'),
+      );
+      const failedLedgerRefunds = ledgerRefunds.filter((r) =>
+        isRecordFailed(r, serviceMappings, 'ledger'),
+      );
+
+      if (validPayRefunds.length > 0 && validLedgerRefunds.length === 0) {
+        const actualText =
+          failedLedgerRefunds.length > 0
+            ? 'Payment refund exists, but the ledger refund entry failed.'
+            : 'Payment refund exists with 0 ledger refund entries.';
         return {
           outcome: 'FAIL',
           violation: makeViolation(
@@ -509,17 +552,17 @@ function evaluatePredefinedRuleForGroup(
             txnId,
             'REFUND_INCONSISTENCY',
             `Missing ledger refund for ${txnId}`,
-            `Refund recorded in payment service for ${txnId}, but no refund entry exists in the ledger.`,
+            `Refund recorded in payment service for ${txnId}, but no valid refund entry exists in the ledger.`,
             rule.expectedBehavior ??
               'Every payment refund must have a matching refund entry in the ledger.',
-            'Payment refund exists with 0 ledger refund entries.',
-            [...payRefunds, ...ledgers],
+            actualText,
+            [...validPayRefunds, ...failedLedgerRefunds, ...ledgers],
             ['event_type', 'status'],
           ),
         };
       }
 
-      if (payRefunds.length === 0 && ledgerRefunds.length > 0) {
+      if (validPayRefunds.length === 0 && validLedgerRefunds.length > 0) {
         return {
           outcome: 'FAIL',
           violation: makeViolation(
@@ -527,37 +570,81 @@ function evaluatePredefinedRuleForGroup(
             txnId,
             'REFUND_INCONSISTENCY',
             `Orphan ledger refund for ${txnId}`,
-            `Refund entry exists in ledger for ${txnId}, but no refund record exists in payment service.`,
+            `Refund entry exists in ledger for ${txnId}, but no valid refund record exists in payment service.`,
             rule.expectedBehavior ??
               'Ledger refunds must match a payment refund record.',
-            'Ledger refund exists without a payment refund record.',
-            [...ledgerRefunds, ...payments],
+            'Ledger refund exists without a valid payment refund record.',
+            [...validLedgerRefunds, ...payments],
             ['event_type', 'status'],
           ),
         };
       }
 
-      const pr = payRefunds[0]!;
-      const lr = ledgerRefunds[0]!;
-      if (
-        pr.amount !== undefined &&
-        lr.amount !== undefined &&
-        Math.abs(pr.amount - lr.amount) > 0.0001
-      ) {
-        return {
-          outcome: 'FAIL',
-          violation: makeViolation(
-            rule,
-            txnId,
-            'REFUND_INCONSISTENCY',
-            `Refund amount mismatch for ${txnId}`,
-            `Payment refund (${pr.amount}) differs from ledger refund (${lr.amount}).`,
-            'Payment refund and ledger refund amounts must match.',
-            `Payment refund: ${pr.amount}; Ledger refund: ${lr.amount}.`,
-            [pr, lr],
-            ['amount'],
-          ),
-        };
+      if (validPayRefunds.length > 0 && validLedgerRefunds.length > 0) {
+        const payCurrencies = new Set(
+          validPayRefunds
+            .map((r) => normUpper(r.currency))
+            .filter((c) => c.length > 0),
+        );
+        const ledgerCurrencies = new Set(
+          validLedgerRefunds
+            .map((r) => normUpper(r.currency))
+            .filter((c) => c.length > 0),
+        );
+        const currencyMismatch =
+          payCurrencies.size > 0 &&
+          ledgerCurrencies.size > 0 &&
+          Array.from(payCurrencies).some((c) => !ledgerCurrencies.has(c));
+
+        const payWithAmounts = validPayRefunds.filter(
+          (r) => r.amount !== undefined,
+        );
+        const ledgerWithAmounts = validLedgerRefunds.filter(
+          (r) => r.amount !== undefined,
+        );
+        const payTotal = payWithAmounts.reduce((sum, r) => sum + (r.amount ?? 0), 0);
+        const ledgerTotal = ledgerWithAmounts.reduce(
+          (sum, r) => sum + (r.amount ?? 0),
+          0,
+        );
+        const amountMismatch =
+          payWithAmounts.length > 0 &&
+          ledgerWithAmounts.length > 0 &&
+          Math.abs(payTotal - ledgerTotal) > 0.0001;
+
+        if (amountMismatch || currencyMismatch) {
+          return {
+            outcome: 'FAIL',
+            violation: makeViolation(
+              rule,
+              txnId,
+              'REFUND_INCONSISTENCY',
+              `Refund amount mismatch for ${txnId}`,
+              `Payment refund (${payTotal}) differs from ledger refund (${ledgerTotal}).`,
+              'Payment refund and ledger refund amounts must match.',
+              `Payment refund: ${payTotal}; Ledger refund: ${ledgerTotal}.`,
+              [...validPayRefunds, ...validLedgerRefunds],
+              currencyMismatch ? ['amount', 'currency'] : ['amount'],
+            ),
+          };
+        }
+
+        if (validLedgerRefunds.length > validPayRefunds.length) {
+          return {
+            outcome: 'FAIL',
+            violation: makeViolation(
+              rule,
+              txnId,
+              'REFUND_INCONSISTENCY',
+              `Duplicate ledger refund for ${txnId}`,
+              `Observed ${validLedgerRefunds.length} ledger refund entries for ${validPayRefunds.length} payment refund(s).`,
+              'Ledger refund entries must match payment refund count.',
+              `Payment refunds: ${validPayRefunds.length}; Ledger refunds: ${validLedgerRefunds.length}.`,
+              [...validPayRefunds, ...validLedgerRefunds],
+              ['event_type', 'amount'],
+            ),
+          };
+        }
       }
 
       return { outcome: 'PASS' };
@@ -571,10 +658,11 @@ function evaluatePredefinedRuleForGroup(
 function evaluateCustomRuleForGroup(
   rule: IntegrityRuleConfig,
   group: CorrelatedTransactionGroup,
+  serviceMappings?: ServiceRoleMappings,
 ): { outcome: 'PASS' | 'FAIL' | 'INCONCLUSIVE'; violation?: ViolationDraft } {
   const txnId = group.transactionId;
   const sourceRecords = group.records.filter((r) =>
-    matchesServiceName(r.service_name, rule.sourceService),
+    matchesExpectedServiceOrRole(r, rule.sourceService, serviceMappings),
   );
 
   if (rule.conditionType === 'REQUIRED') {
@@ -583,7 +671,7 @@ function evaluateCustomRuleForGroup(
     }
     if (rule.targetService) {
       const targetRecords = group.records.filter((r) =>
-        matchesServiceName(r.service_name, rule.targetService),
+        matchesExpectedServiceOrRole(r, rule.targetService, serviceMappings),
       );
       if (targetRecords.length === 0) {
         return {
@@ -689,7 +777,7 @@ function evaluateCustomRuleForGroup(
 
   if (rule.conditionType === 'COMPARE') {
     const targetRecords = group.records.filter((r) =>
-      matchesServiceName(r.service_name, rule.targetService),
+      matchesExpectedServiceOrRole(r, rule.targetService, serviceMappings),
     );
     if (
       sourceRecords.length === 0 ||
@@ -746,7 +834,7 @@ function evaluateCustomRuleForGroup(
 
   if (rule.conditionType === 'SEQUENCE_DELAY') {
     const targetRecords = group.records.filter((r) =>
-      matchesServiceName(r.service_name, rule.targetService),
+      matchesExpectedServiceOrRole(r, rule.targetService, serviceMappings),
     );
     if (sourceRecords.length === 0 || targetRecords.length === 0) {
       return { outcome: 'INCONCLUSIVE' };
@@ -803,6 +891,7 @@ function evaluateCustomRuleForGroup(
 export function evaluateRulesAcrossGroups(
   groups: CorrelatedTransactionGroup[],
   rules: IntegrityRuleConfig[],
+  serviceMappings?: ServiceRoleMappings,
 ): RuleEvaluationOutcome {
   const enabledRules = [...rules]
     .filter((r) => r.enabled)
@@ -819,8 +908,8 @@ export function evaluateRulesAcrossGroups(
       checksPerformed += 1;
       const result =
         rule.conditionType === 'PREDEFINED'
-          ? evaluatePredefinedRuleForGroup(rule, group)
-          : evaluateCustomRuleForGroup(rule, group);
+          ? evaluatePredefinedRuleForGroup(rule, group, serviceMappings)
+          : evaluateCustomRuleForGroup(rule, group, serviceMappings);
 
       if (result.outcome === 'PASS') {
         checksPassed += 1;

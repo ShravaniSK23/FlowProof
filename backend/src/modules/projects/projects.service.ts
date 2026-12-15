@@ -2,9 +2,12 @@ import type {
   AuditEventItem,
   ProjectEnvironment,
   ProjectSummary,
+  ServiceRoleMappings,
   UserRole,
 } from '@flowproof/shared';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { parseServiceMappings } from '../../engines/correlation/service-role-resolver';
 import { NotFoundError } from '../../middleware/error-handler';
 
 export interface CreateProjectInput {
@@ -12,6 +15,7 @@ export interface CreateProjectInput {
   description?: string;
   environment: ProjectEnvironment;
   workflow: string[];
+  serviceMappings?: ServiceRoleMappings;
   currency: string;
   zipRetentionDays: number;
   recordRetentionDays: number;
@@ -26,6 +30,7 @@ function mapProjectSummary(
     description: string | null;
     environment: string;
     workflow: string[];
+    serviceMappings?: unknown;
     currency: string;
     zipRetentionDays: number;
     recordRetentionDays: number;
@@ -36,12 +41,14 @@ function mapProjectSummary(
   openIssuesCount = 0,
   lastRunAt: Date | null = null,
 ): ProjectSummary {
+  const serviceMappings = parseServiceMappings(project.serviceMappings);
   return {
     id: project.id,
     name: project.name,
     description: project.description,
     environment: project.environment as ProjectEnvironment,
     workflow: project.workflow,
+    ...(Object.keys(serviceMappings).length > 0 ? { serviceMappings } : {}),
     currency: project.currency,
     zipRetentionDays: project.zipRetentionDays,
     recordRetentionDays: project.recordRetentionDays,
@@ -109,6 +116,8 @@ export async function createProject(
         description: input.description ?? null,
         environment: input.environment,
         workflow: input.workflow,
+        serviceMappings: (input.serviceMappings ??
+          {}) as unknown as Prisma.InputJsonValue,
         currency: input.currency,
         zipRetentionDays: input.zipRetentionDays,
         recordRetentionDays: input.recordRetentionDays,
@@ -193,6 +202,12 @@ export async function updateProject(
           ? { environment: input.environment }
           : {}),
         ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
+        ...(input.serviceMappings !== undefined
+          ? {
+              serviceMappings:
+                input.serviceMappings as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
         ...(input.currency !== undefined ? { currency: input.currency } : {}),
         ...(input.zipRetentionDays !== undefined
           ? { zipRetentionDays: input.zipRetentionDays }

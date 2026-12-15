@@ -287,11 +287,24 @@ export const transactionsApi = {
       method: 'GET',
     });
   },
-  correlated(projectId: string, datasetId?: string) {
-    const qs = datasetId ? `?datasetId=${encodeURIComponent(datasetId)}` : '';
+  correlated(
+    projectId: string,
+    params?: string | { datasetId?: string; page?: number; limit?: number },
+  ) {
+    const query = new URLSearchParams();
+    if (typeof params === 'string') {
+      if (params) query.set('datasetId', params);
+    } else if (params) {
+      if (params.datasetId) query.set('datasetId', params.datasetId);
+      if (params.page) query.set('page', String(params.page));
+      if (params.limit) query.set('limit', String(params.limit));
+    }
+    const qs = query.toString();
     return apiRequest<{
       items: CorrelatedTransactionSummary[];
       total: number;
+      page: number;
+      limit: number;
       metrics: {
         totalTransactions: number;
         crossServiceTransactions: number;
@@ -299,7 +312,7 @@ export const transactionsApi = {
         servicesDetected: string[];
         canCorrelate: boolean;
       };
-    }>(`/projects/${projectId}/transactions/correlated${qs}`, {
+    }>(`/projects/${projectId}/transactions/correlated${qs ? `?${qs}` : ''}`, {
       method: 'GET',
     });
   },

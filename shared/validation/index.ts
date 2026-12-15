@@ -75,6 +75,18 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+export const logicalServiceRoleSchema = z.enum([
+  'payment',
+  'order',
+  'ledger',
+  'webhook',
+]);
+
+export const serviceMappingsSchema = z.record(
+  z.string().trim().min(1),
+  logicalServiceRoleSchema,
+);
+
 export const createProjectSchema = z.object({
   name: z
     .string()
@@ -88,6 +100,7 @@ export const createProjectSchema = z.object({
     .min(1, 'Workflow must include at least one service')
     .max(20)
     .default(['Payment', 'Order', 'Ledger', 'Webhook']),
+  serviceMappings: serviceMappingsSchema.optional(),
   currency: z.string().trim().toUpperCase().min(1).max(10).default('INR'),
   zipRetentionDays: z.coerce.number().int().min(0).max(3650).default(7),
   recordRetentionDays: z.coerce.number().int().min(1).max(3650).default(90),

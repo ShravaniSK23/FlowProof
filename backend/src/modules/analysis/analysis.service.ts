@@ -14,6 +14,7 @@ import {
 } from '@flowproof/shared';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { parseServiceMappings } from '../../engines/correlation/service-role-resolver';
 import { integrityEngine } from '../../engines/integrity/integrity-engine';
 import {
   NotFoundError,
@@ -132,6 +133,9 @@ export async function runIntegrityAnalysis(input: {
 }): Promise<AnalysisRunSummary> {
   const dataset = await prisma.dataset.findFirst({
     where: { id: input.datasetId, projectId: input.projectId },
+    include: {
+      project: { select: { serviceMappings: true } },
+    },
   });
 
   if (!dataset) {
@@ -189,11 +193,14 @@ export async function runIntegrityAnalysis(input: {
         : {},
   }));
 
+  const serviceMappings = parseServiceMappings(dataset.project.serviceMappings);
+
   const engineResult = integrityEngine.analyze({
     projectId: input.projectId,
     datasetId: input.datasetId,
     records,
     rules: selectedRules,
+    serviceMappings,
   });
 
   const evaluatedRuleKeys = new Set(selectedRules.map((r) => r.ruleKey));

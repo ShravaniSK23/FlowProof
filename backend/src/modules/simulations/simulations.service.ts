@@ -8,6 +8,7 @@ import type {
 } from '@flowproof/shared';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { parseServiceMappings } from '../../engines/correlation/service-role-resolver';
 import { SCENARIO_DEFINITIONS } from '../../engines/simulation/scenario-registry';
 import {
   simulationEngine,
@@ -76,6 +77,9 @@ export async function runFailureSimulations(input: {
 }): Promise<SimulationRunSummary[]> {
   const dataset = await prisma.dataset.findFirst({
     where: { id: input.datasetId, projectId: input.projectId },
+    include: {
+      project: { select: { serviceMappings: true } },
+    },
   });
 
   if (!dataset) {
@@ -131,6 +135,8 @@ export async function runFailureSimulations(input: {
     );
   }
 
+  const serviceMappings = parseServiceMappings(dataset.project.serviceMappings);
+
   // Execute each scenario on its own isolated copy
   const executed = input.scenarios.map((scenario) => {
     try {
@@ -140,6 +146,7 @@ export async function runFailureSimulations(input: {
         baselineRecords,
         rules: enabledRules,
         scenario,
+        serviceMappings,
       });
     } catch (err) {
       throw new ValidationError(

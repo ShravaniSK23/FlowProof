@@ -2,6 +2,7 @@ import {
   runSimulationItemSchema,
   type IntegrityRuleConfig,
   type NormalisedTransactionRecord,
+  type ServiceRoleMappings,
   type SimulatedIssueSnapshot,
   type SimulationScenarioKey,
 } from '@flowproof/shared';
@@ -23,6 +24,7 @@ export interface RunSimulationInput {
   baselineRecords: NormalisedTransactionRecord[];
   rules: IntegrityRuleConfig[];
   scenario: SimulationRequestItem;
+  serviceMappings?: ServiceRoleMappings;
 }
 
 export interface SimulationExecutionResult {
@@ -107,6 +109,7 @@ export const simulationEngine = {
       datasetId: input.datasetId,
       records: applied.mutatedRecords,
       rules: input.rules,
+      serviceMappings: input.serviceMappings,
     });
 
     const txnIssues = analysis.issues.filter(

@@ -10,6 +10,7 @@ import type {
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { correlateTransactions } from '../../engines/correlation/correlation-engine';
+import { parseServiceMappings } from '../../engines/correlation/service-role-resolver';
 import { buildTransactionTimeline } from '../../engines/evidence/timeline-builder';
 import { NotFoundError } from '../../middleware/error-handler';
 
@@ -170,7 +171,7 @@ export async function getTransactionTimeline(
 ): Promise<TransactionTimelineResponse> {
   const project = await prisma.project.findUnique({
     where: { id: projectId },
-    select: { workflow: true },
+    select: { workflow: true, serviceMappings: true },
   });
   if (!project) {
     throw new NotFoundError('Project not found.');
@@ -262,5 +263,6 @@ export async function getTransactionTimeline(
     records: mappedRecords,
     issues: mappedIssues,
     workflow: project.workflow,
+    serviceMappings: parseServiceMappings(project.serviceMappings),
   });
 }
