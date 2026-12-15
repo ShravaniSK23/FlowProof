@@ -9,16 +9,24 @@ import type {
   DatasetSummary,
   HealthCheckResponse,
   IntegrityRuleConfig,
+  InvestigationNoteItem,
   IssueCategory,
   IssueDetailResponse,
   IssueStatus,
   NormalisedTransactionRecord,
+  PaginatedAuditEventsResponse,
   PaginatedIssuesResponse,
   ProjectEnvironment,
   ProjectMember,
   ProjectOverviewStats,
   ProjectSummary,
+  ReportFormat,
+  ReportPreviewResponse,
+  ReportRunSummary,
+  ReportRunType,
+  RetentionCleanupSummary,
   RuleOperator,
+  ServiceRoleMappings,
   SeverityLevel,
   SimulationRunSummary,
   SimulationScenarioDefinition,
@@ -100,6 +108,52 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
+export async function downloadApiFile(
+  path: string,
+  fallbackFilename: string,
+): Promise<void> {
+  const baseUrl = getApiBaseUrl().replace(/\/+$/, '');
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+
+  const response = await fetch(`${baseUrl}${normalizedPath}`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    if (response.headers.get('content-type')?.includes('application/json')) {
+      const payload = (await response.json()) as Partial<ApiErrorResponse>;
+      if (payload.error) {
+        throw new ApiClientError(
+          response.status,
+          payload.error.code,
+          payload.error.message,
+          payload.error.details,
+        );
+      }
+    }
+    throw new ApiClientError(
+      response.status,
+      'HTTP_ERROR',
+      `Download failed with status ${response.status}`,
+    );
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('content-disposition');
+  const match = disposition?.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] ?? fallbackFilename;
+
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 export async function getHealth(): Promise<HealthCheckResponse> {
   return apiRequest<HealthCheckResponse>('/health', { method: 'GET' });
 }
@@ -130,6 +184,7 @@ export interface CreateProjectPayload {
   description?: string;
   environment: ProjectEnvironment;
   workflow?: string[];
+  serviceMappings?: ServiceRoleMappings;
   currency?: string;
   zipRetentionDays?: number;
   recordRetentionDays?: number;
@@ -162,6 +217,38 @@ export const projectsApi = {
   },
   remove(projectId: string) {
     return apiRequest<void>(`/projects/${projectId}`, { method: 'DELETE' });
+  },
+  audit(
+    projectId: string,
+    params?: {
+      page?: number;
+      limit?: number;
+      action?: string;
+      targetType?: string;
+    },
+  ) {
+    const query = new URLSearchParams();
+    if (params?.page) query.set('page', String(params.page));
+    if (params?.limit) query.set('limit', String(params.limit));
+    if (params?.action) query.set('action', params.action);
+    if (params?.targetType) query.set('targetType', params.targetType);
+    const qs = query.toString();
+    return apiRequest<PaginatedAuditEventsResponse>(
+      `/projects/${projectId}/audit${qs ? `?${qs}` : ''}`,
+      { method: 'GET' },
+    );
+  },
+  cleanupRetention(projectId: string) {
+    return apiRequest<{ cleanup: RetentionCleanupSummary }>(
+      `/projects/${projectId}/retention/cleanup`,
+      { method: 'POST' },
+    );
+  },
+  exportData(projectId: string) {
+    return downloadApiFile(
+      `/projects/${projectId}/export`,
+      `flowproof-project-${projectId}.json`,
+    );
   },
 };
 
@@ -266,6 +353,17 @@ export const datasetsApi = {
       },
     );
   },
+  deleteUploads(projectId: string, datasetId: string) {
+    return apiRequest<{ dataset: DatasetSummary }>(
+      `/projects/${projectId}/datasets/${datasetId}/uploads`,
+      { method: 'DELETE' },
+    );
+  },
+  remove(projectId: string, datasetId: string) {
+    return apiRequest<void>(`/projects/${projectId}/datasets/${datasetId}`, {
+      method: 'DELETE',
+    });
+  },
 };
 
 export const transactionsApi = {
@@ -356,6 +454,77 @@ export const issuesApi = {
     return apiRequest<IssueDetailResponse>(
       `/projects/${projectId}/issues/${issueId}`,
       { method: 'GET' },
+    );
+  },
+  updateStatus(
+    projectId: string,
+    issueId: string,
+    input: { status: IssueStatus; comment?: string },
+  ) {
+    return apiRequest<{ issue: IssueDetailResponse['issue'] }>(
+      `/projects/${projectId}/issues/${issueId}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+  },
+  addNote(projectId: string, issueId: string, content: string) {
+    return apiRequest<{ note: InvestigationNoteItem }>(
+      `/projects/${projectId}/issues/${issueId}/notes`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ content }),
+      },
+    );
+  },
+  updateNote(
+    projectId: string,
+    issueId: string,
+    noteId: string,
+    content: string,
+  ) {
+    return apiRequest<{ note: InvestigationNoteItem }>(
+      `/projects/${projectId}/issues/${issueId}/notes/${noteId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ content }),
+      },
+    );
+  },
+  deleteNote(projectId: string, issueId: string, noteId: string) {
+    return apiRequest<void>(
+      `/projects/${projectId}/issues/${issueId}/notes/${noteId}`,
+      { method: 'DELETE' },
+    );
+  },
+};
+
+export const reportsApi = {
+  list(projectId: string) {
+    return apiRequest<{ runs: ReportRunSummary[] }>(
+      `/projects/${projectId}/reports`,
+      { method: 'GET' },
+    );
+  },
+  preview(projectId: string, runId: string, runType: ReportRunType) {
+    const typeParam = runType === 'SIMULATION' ? 'simulation' : 'analysis';
+    return apiRequest<ReportPreviewResponse>(
+      `/projects/${projectId}/reports/${runId}?type=${typeParam}`,
+      { method: 'GET' },
+    );
+  },
+  download(
+    projectId: string,
+    runId: string,
+    runType: ReportRunType,
+    format: ReportFormat,
+  ) {
+    const typeParam = runType === 'SIMULATION' ? 'simulation' : 'analysis';
+    const formatParam = format === 'CSV' ? 'csv' : 'pdf';
+    return downloadApiFile(
+      `/projects/${projectId}/reports/${runId}/download?type=${typeParam}&format=${formatParam}`,
+      `flowproof-${typeParam}-${runId}.${formatParam}`,
     );
   },
 };

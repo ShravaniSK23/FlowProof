@@ -84,8 +84,7 @@ const NAV_ITEMS: readonly NavItem[] = [
     label: 'Reports',
     href: (id) => `/projects/${id}/reports`,
     icon: FileBarChart2,
-    implemented: false,
-    phaseNote: 'Available in Phase 8',
+    implemented: true,
   },
   {
     key: 'settings',

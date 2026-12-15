@@ -17,7 +17,7 @@ This document breaks FlowProof development into nine sequential, manageable phas
 - [x] **Phase 5:** Integrity Rules & Transaction Integrity Engine
 - [x] **Phase 6:** Data-Driven Failure Simulation Engine
 - [x] **Phase 7:** Transaction Timeline & Evidence Explorer
-- [ ] **Phase 8:** Investigation Workflow, Reports, Audit History & Data Retention
+- [x] **Phase 8:** Investigation Workflow, Reports, Audit History & Data Retention
 - [ ] **Phase 9:** End-to-End Testing, Security Hardening, Accessibility & Docker Deployment
 
 ---
@@ -309,39 +309,39 @@ Build the chronological cross-service Transaction Timeline and Evidence Explorer
 Complete the operational investigation lifecycle—issue status updates, notes, audit trail, downloadable local PDF and CSV reports, project-level data export, and retention/deletion policies across database and disk storage.
 
 ### Main Tasks
-- [ ] **Database schema & migration:**
-  - [ ] Ensure `investigation_notes` and `audit_events` schemas support full status transition tracking, note authorship/timestamps, and re-run verification history.
-  - [ ] Apply any final Prisma migration needed.
-- [ ] **Investigation workflow & audit trail (`modules/issues/`, `modules/projects/`):**
-  - [ ] Implement issue status updates (`Open`, `Under Investigation`, `Resolved`, `Reopened`) and investigation notes CRUD on `/api/projects/:projectId/issues/:issueId/notes` (`FR-RPT-03`).
-  - [ ] Enforce role permissions (`Developer`+ can update status and add notes; `Viewer` is read-only).
-  - [ ] Record all status changes, notes, analysis/simulation runs, rule updates, exports, and deletions in `audit_events` (`FR-RPT-05`).
-  - [ ] Implement `/api/projects/:projectId/audit` (filterable, paginated audit log endpoint).
-- [ ] **Local Report Engine (`engines/reports/report-generator.ts`, `storage/report-storage.ts`, `modules/reports/`):**
-  - [ ] Implement deterministic local **CSV** and **PDF** generation for both Analysis runs and Simulation runs (`FR-RPT-01`, `FR-RPT-02`) without external APIs.
-  - [ ] Include required contents (`PRD.md` §6.4): project info, run ID/timestamp, totals (transactions analysed, checks performed/passed/failed), issues with severity, supporting records/evidence references, explanations, and investigation/resolution history.
-  - [ ] Apply `Design.md` §10 PDF styling (white background, Inter/JetBrains Mono, cover block, greyscale-readable severity badges with icon + label, headers/footers with project name, page number, and run ID).
-  - [ ] Store/serve generated reports securely via `backend/reports/` and `/api/projects/:projectId/reports` with project RBAC checks.
-- [ ] **Retention, export & deletion (`modules/projects/`, `modules/datasets/`, `storage/`):**
-  - [ ] Implement configurable project retention settings (e.g., auto-delete or TTL for original uploaded ZIPs, retention window for normalised records) and cleanup service deleting from both PostgreSQL and disk (`uploads/`, `reports/`) (`FR-DATA-04`, `NFR-04`).
-  - [ ] Implement project data export (normalised data, rules, issues, audit history) and `Project Owner`-gated project/dataset deletion (`FR-DATA-03`).
-- [ ] **Frontend investigation, reports & settings pages:**
-  - [ ] Complete `/issues/[issueId]` with status dropdown, investigation notes thread & composer, History tab (status changes + re-run verification), and "Re-run analysis" action (`Design.md` §9.7).
-  - [ ] Build `/projects/[projectId]/reports` (`Design.md` §9.9) with runs table, on-screen report preview mirroring the PDF layout, and PDF/CSV download buttons.
-  - [ ] Complete `/projects/[projectId]/settings` tabs (`General` with retention policy, `Members`, `Rules`, `Data` with export/delete uploads/Danger Zone project deletion, and `Audit log`).
+- [x] **Database schema & migration:**
+  - [x] Ensure `investigation_notes` and `audit_events` schemas support full status transition tracking, note authorship/timestamps, and re-run verification history.
+  - [x] Apply any final Prisma migration needed.
+- [x] **Investigation workflow & audit trail (`modules/issues/`, `modules/projects/`):**
+  - [x] Implement issue status updates (`Open`, `Under Investigation`, `Resolved`, `Reopened`) and investigation notes CRUD on `/api/projects/:projectId/issues/:issueId/notes` (`FR-RPT-03`).
+  - [x] Enforce role permissions (`Developer`+ can update status and add notes; `Viewer` is read-only).
+  - [x] Record all status changes, notes, analysis/simulation runs, rule updates, exports, and deletions in `audit_events` (`FR-RPT-05`).
+  - [x] Implement `/api/projects/:projectId/audit` (filterable, paginated audit log endpoint).
+- [x] **Local Report Engine (`engines/reports/report-generator.ts`, `storage/report-storage.ts`, `modules/reports/`):**
+  - [x] Implement deterministic local **CSV** and **PDF** generation for both Analysis runs and Simulation runs (`FR-RPT-01`, `FR-RPT-02`) without external APIs.
+  - [x] Include required contents (`PRD.md` §6.4): project info, run ID/timestamp, totals (transactions analysed, checks performed/passed/failed), issues with severity, supporting records/evidence references, explanations, and investigation/resolution history.
+  - [x] Apply `Design.md` §10 PDF styling (white background, Inter/JetBrains Mono, cover block, greyscale-readable severity badges with icon + label, headers/footers with project name, page number, and run ID).
+  - [x] Store/serve generated reports securely via `backend/reports/` and `/api/projects/:projectId/reports` with project RBAC checks.
+- [x] **Retention, export & deletion (`modules/projects/`, `modules/datasets/`, `storage/`):**
+  - [x] Implement configurable project retention settings (e.g., auto-delete or TTL for original uploaded ZIPs, retention window for normalised records) and cleanup service deleting from both PostgreSQL and disk (`uploads/`, `reports/`) (`FR-DATA-04`, `NFR-04`).
+  - [x] Implement project data export (normalised data, rules, issues, audit history) and `Project Owner`-gated project/dataset deletion (`FR-DATA-03`).
+- [x] **Frontend investigation, reports & settings pages:**
+  - [x] Complete `/issues/[issueId]` with status dropdown, investigation notes thread & composer, History tab (status changes + re-run verification), and "Re-run analysis" action (`Design.md` §9.7).
+  - [x] Build `/projects/[projectId]/reports` (`Design.md` §9.9) with runs table, on-screen report preview mirroring the PDF layout, and PDF/CSV download buttons.
+  - [x] Complete `/projects/[projectId]/settings` tabs (`General` with retention policy, `Members`, `Rules`, `Data` with export/delete uploads/Danger Zone project deletion, and `Audit log`).
 
 ### Testing Requirements
-- [ ] Unit tests for CSV and PDF report generation (non-empty valid output, required fields present for both Analysis and Simulation runs).
-- [ ] Unit tests for retention policy evaluation and audit event creation.
-- [ ] Supertest integration tests for:
-  - [ ] Issue status transitions (`Open` → `Under Investigation` → `Resolved` → `Reopened`) and note creation (`Viewer` refused).
-  - [ ] PDF and CSV report download endpoints and cross-tenant access denial.
-  - [ ] Project data export and deletion verifying both DB rows and files in `backend/uploads/` and `backend/reports/` are removed.
+- [x] Unit tests for CSV and PDF report generation (non-empty valid output, required fields present for both Analysis and Simulation runs).
+- [x] Unit tests for retention policy evaluation and audit event creation.
+- [x] Supertest integration tests for:
+  - [x] Issue status transitions (`Open` → `Under Investigation` → `Resolved` → `Reopened`) and note creation (`Viewer` refused).
+  - [x] PDF and CSV report download endpoints and cross-tenant access denial.
+  - [x] Project data export and deletion verifying both DB rows and files in `backend/uploads/` and `backend/reports/` are removed.
 
 ### Completion Criteria
-- [ ] Users can investigate issues from detection through notes, status updates, re-run verification, and resolution with a complete audit trail.
-- [ ] Analysis and simulation reports download cleanly as locally generated PDF and CSV files.
-- [ ] Project export, retention cleanup, and Owner-gated deletion operate consistently across database and local disk storage.
+- [x] Users can investigate issues from detection through notes, status updates, re-run verification, and resolution with a complete audit trail.
+- [x] Analysis and simulation reports download cleanly as locally generated PDF and CSV files.
+- [x] Project export, retention cleanup, and Owner-gated deletion operate consistently across database and local disk storage.
 
 ---
 

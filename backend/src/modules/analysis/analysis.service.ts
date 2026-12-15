@@ -235,26 +235,6 @@ export async function runIntegrityAnalysis(input: {
     );
 
     const now = new Date();
-    if (toAutoResolve.length > 0) {
-      await tx.issue.updateMany({
-        where: { id: { in: toAutoResolve.map((i) => i.id) } },
-        data: { status: 'RESOLVED', resolvedAt: now },
-      });
-
-      await tx.auditEvent.create({
-        data: {
-          projectId: input.projectId,
-          actorId: input.actorId,
-          action: 'ISSUES_VERIFIED_RESOLVED',
-          targetType: 'ISSUE',
-          metadata: {
-            resolvedIssueCodes: toAutoResolve.map((i) => i.issueCode),
-            count: toAutoResolve.length,
-          },
-        },
-      });
-    }
-
     const run = await tx.analysisRun.create({
       data: {
         projectId: input.projectId,
@@ -276,7 +256,29 @@ export async function runIntegrityAnalysis(input: {
       },
     });
 
-    let reopenedCount = 0;
+    if (toAutoResolve.length > 0) {
+      await tx.issue.updateMany({
+        where: { id: { in: toAutoResolve.map((i) => i.id) } },
+        data: { status: 'RESOLVED', resolvedAt: now },
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          projectId: input.projectId,
+          actorId: input.actorId,
+          action: 'ISSUES_VERIFIED_RESOLVED',
+          targetType: 'ISSUE',
+          metadata: {
+            analysisRunId: run.id,
+            resolvedIssueIds: toAutoResolve.map((i) => i.id),
+            resolvedIssueCodes: toAutoResolve.map((i) => i.issueCode),
+            count: toAutoResolve.length,
+          },
+        },
+      });
+    }
+
+    const reopenedIssues: Array<{ id: string; issueCode: string }> = [];
     const createdIssues: Array<Parameters<typeof mapIssue>[0]> = [];
 
     for (let idx = 0; idx < engineResult.issues.length; idx += 1) {
@@ -287,9 +289,6 @@ export async function runIntegrityAnalysis(input: {
       const priorStatus = priorStatusByFingerprint.get(detected.fingerprint);
       const initialStatus: IssueStatus =
         priorStatus === 'RESOLVED' ? 'REOPENED' : 'OPEN';
-      if (initialStatus === 'REOPENED') {
-        reopenedCount += 1;
-      }
 
       const createdIssue = await tx.issue.create({
         data: {
@@ -324,10 +323,16 @@ export async function runIntegrityAnalysis(input: {
         },
       });
 
+      if (initialStatus === 'REOPENED') {
+        reopenedIssues.push({
+          id: createdIssue.id,
+          issueCode: createdIssue.issueCode,
+        });
+      }
       createdIssues.push(createdIssue);
     }
 
-    if (reopenedCount > 0) {
+    if (reopenedIssues.length > 0) {
       await tx.auditEvent.create({
         data: {
           projectId: input.projectId,
@@ -335,7 +340,12 @@ export async function runIntegrityAnalysis(input: {
           action: 'ISSUES_REOPENED',
           targetType: 'ISSUE',
           targetId: run.id,
-          metadata: { reopenedCount },
+          metadata: {
+            analysisRunId: run.id,
+            reopenedIssueIds: reopenedIssues.map((r) => r.id),
+            reopenedIssueCodes: reopenedIssues.map((r) => r.issueCode),
+            reopenedCount: reopenedIssues.length,
+          },
         },
       });
     }
@@ -353,7 +363,7 @@ export async function runIntegrityAnalysis(input: {
           checksPerformed: run.checksPerformed,
           issuesFound: run.issuesFound,
           autoResolvedCount: toAutoResolve.length,
-          reopenedCount,
+          reopenedCount: reopenedIssues.length,
         },
       },
     });
@@ -362,7 +372,7 @@ export async function runIntegrityAnalysis(input: {
       run,
       createdIssues,
       autoResolvedCount: toAutoResolve.length,
-      reopenedCount,
+      reopenedCount: reopenedIssues.length,
     };
   });
 

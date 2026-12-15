@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import {
+  auditLogQuerySchema,
   createProjectSchema,
-  paginationQuerySchema,
   updateProjectSchema,
 } from '@flowproof/shared';
 import { authenticate } from '../../middleware/authenticate';
@@ -10,9 +10,11 @@ import { validateBody } from '../../middleware/validate';
 import {
   createProject,
   deleteProject,
+  exportProjectData,
   getProjectForMember,
   listProjectAuditEvents,
   listProjectsForUser,
+  runProjectRetentionCleanup,
   updateProject,
 } from './projects.service';
 
@@ -95,13 +97,54 @@ projectsRouter.get(
   requireProjectPermission('PROJECT_READ'),
   async (req: Request, res: Response, next) => {
     try {
-      const { page, limit } = paginationQuerySchema.parse(req.query);
+      const { page, limit, action, targetType } = auditLogQuerySchema.parse(
+        req.query,
+      );
       const result = await listProjectAuditEvents(
         req.projectMembership!.projectId,
         page,
         limit,
+        { action, targetType },
       );
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+projectsRouter.get(
+  '/:projectId/export',
+  requireProjectPermission('PROJECT_EXPORT'),
+  async (req: Request, res: Response, next) => {
+    try {
+      const payload = await exportProjectData(
+        req.projectMembership!.projectId,
+        req.projectMembership!.role,
+        req.authUser!.id,
+      );
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="flowproof-project-${req.projectMembership!.projectId}.json"`,
+      );
+      res.status(200).json(payload);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+projectsRouter.post(
+  '/:projectId/retention/cleanup',
+  requireProjectPermission('PROJECT_MANAGE'),
+  async (req: Request, res: Response, next) => {
+    try {
+      const summary = await runProjectRetentionCleanup(
+        req.projectMembership!.projectId,
+        req.authUser!.id,
+      );
+      res.status(200).json({ cleanup: summary });
     } catch (err) {
       next(err);
     }

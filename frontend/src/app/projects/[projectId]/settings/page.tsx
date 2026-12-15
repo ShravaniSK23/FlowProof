@@ -2,13 +2,15 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Trash2, UserPlus } from 'lucide-react';
+import { Trash2, UserPlus, Download, ShieldAlert, Sparkles } from 'lucide-react';
 import {
   ENVIRONMENT_LABELS,
   hasProjectPermission,
   PROJECT_ENVIRONMENTS,
   ROLE_LABELS,
   USER_ROLES,
+  type AuditEventItem,
+  type DatasetSummary,
   type ProjectEnvironment,
   type ProjectMember,
   type ProjectSummary,
@@ -36,11 +38,12 @@ import {
 import { useAuth } from '@/hooks/use-auth';
 import {
   ApiClientError,
+  datasetsApi,
   membersApi,
   projectsApi,
 } from '@/services/api-client';
 
-type SettingsTab = 'general' | 'members' | 'rules';
+type SettingsTab = 'general' | 'members' | 'rules' | 'data' | 'audit';
 
 export default function ProjectSettingsPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -61,7 +64,20 @@ export default function ProjectSettingsPage() {
   const [environment, setEnvironment] =
     useState<ProjectEnvironment>('DEVELOPMENT');
   const [currency, setCurrency] = useState('INR');
+  const [zipRetentionDays, setZipRetentionDays] = useState('7');
+  const [recordRetentionDays, setRecordRetentionDays] = useState('90');
   const [savingGeneral, setSavingGeneral] = useState(false);
+
+  // Data & Audit state
+  const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
+  const [cleaningRetention, setCleaningRetention] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [auditEvents, setAuditEvents] = useState<AuditEventItem[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditActionFilter, setAuditActionFilter] = useState('');
+  const [auditTargetFilter, setAuditTargetFilter] = useState('');
+  const [loadingAudit, setLoadingAudit] = useState(false);
 
   // Invite form state
   const [inviteEmail, setInviteEmail] = useState('');
@@ -76,18 +92,22 @@ export default function ProjectSettingsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [projRes, listRes, membersRes] = await Promise.all([
+      const [projRes, listRes, membersRes, dsRes] = await Promise.all([
         projectsApi.get(projectId),
         projectsApi.list(),
         membersApi.list(projectId),
+        datasetsApi.list(projectId),
       ]);
       setProject(projRes.project);
       setProjects(listRes.projects);
       setMembers(membersRes.members);
+      setDatasets(dsRes.datasets);
       setName(projRes.project.name);
       setDescription(projRes.project.description ?? '');
       setEnvironment(projRes.project.environment);
       setCurrency(projRes.project.currency);
+      setZipRetentionDays(String(projRes.project.zipRetentionDays));
+      setRecordRetentionDays(String(projRes.project.recordRetentionDays));
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
         router.replace('/login');
@@ -111,6 +131,44 @@ export default function ProjectSettingsPage() {
     }
     void loadData();
   }, [authLoading, user, router, loadData]);
+
+  useEffect(() => {
+    if (authLoading || !user || tab !== 'audit') return;
+    let cancelled = false;
+    const loadAudit = async () => {
+      setLoadingAudit(true);
+      try {
+        const res = await projectsApi.audit(projectId, {
+          page: auditPage,
+          limit: 20,
+          action: auditActionFilter.trim() || undefined,
+          targetType: auditTargetFilter || undefined,
+        });
+        if (cancelled) return;
+        setAuditEvents(res.items);
+        setAuditTotal(res.total);
+      } catch {
+        if (!cancelled) {
+          addToast('error', 'Failed to load audit log.');
+        }
+      } finally {
+        if (!cancelled) setLoadingAudit(false);
+      }
+    };
+    void loadAudit();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authLoading,
+    user,
+    tab,
+    projectId,
+    auditPage,
+    auditActionFilter,
+    auditTargetFilter,
+    addToast,
+  ]);
 
   if (authLoading || loading) {
     return (
@@ -137,6 +195,7 @@ export default function ProjectSettingsPage() {
 
   const canManageProject = hasProjectPermission(project.role, 'PROJECT_MANAGE');
   const canManageMembers = hasProjectPermission(project.role, 'MEMBERS_MANAGE');
+  const canExportProject = hasProjectPermission(project.role, 'PROJECT_EXPORT');
   const canDeleteProject = hasProjectPermission(project.role, 'PROJECT_DELETE');
 
   const assignableRoles = USER_ROLES.filter(
@@ -152,6 +211,8 @@ export default function ProjectSettingsPage() {
         description: description.trim() || undefined,
         environment,
         currency: currency.trim().toUpperCase(),
+        zipRetentionDays: Number(zipRetentionDays),
+        recordRetentionDays: Number(recordRetentionDays),
       });
       setProject(res.project);
       addToast('success', 'Project settings updated.');
@@ -164,6 +225,77 @@ export default function ProjectSettingsPage() {
       );
     } finally {
       setSavingGeneral(false);
+    }
+  };
+
+  const handleRunRetentionCleanup = async () => {
+    setCleaningRetention(true);
+    try {
+      const res = await projectsApi.cleanupRetention(project.id);
+      const dsRes = await datasetsApi.list(project.id);
+      setDatasets(dsRes.datasets);
+      addToast(
+        'success',
+        `Retention cleanup complete: ${res.cleanup.expiredZipDatasetsCount} archive(s) purged, ${res.cleanup.deletedRecordCount} expired record(s) removed.`,
+      );
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to execute retention cleanup.',
+      );
+    } finally {
+      setCleaningRetention(false);
+    }
+  };
+
+  const handleExportProject = async () => {
+    setExportingData(true);
+    try {
+      await projectsApi.exportData(project.id);
+      addToast('success', 'Project data export downloaded.');
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to export project data.',
+      );
+    } finally {
+      setExportingData(false);
+    }
+  };
+
+  const handleDeleteDatasetUploads = async (datasetId: string) => {
+    try {
+      const res = await datasetsApi.deleteUploads(project.id, datasetId);
+      setDatasets((prev) =>
+        prev.map((d) => (d.id === datasetId ? res.dataset : d)),
+      );
+      addToast('info', 'Original uploaded files removed from disk.');
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to delete uploaded files.',
+      );
+    }
+  };
+
+  const handleDeleteDataset = async (datasetId: string) => {
+    try {
+      await datasetsApi.remove(project.id, datasetId);
+      setDatasets((prev) => prev.filter((d) => d.id !== datasetId));
+      addToast('info', 'Dataset deleted.');
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to delete dataset.',
+      );
     }
   };
 
@@ -243,7 +375,7 @@ export default function ProjectSettingsPage() {
         </p>
       </div>
 
-      <div className="mb-5 flex gap-2 border-b border-border pb-2">
+      <div className="mb-5 flex flex-wrap gap-2 border-b border-border pb-2">
         <Button
           variant={tab === 'members' ? 'primary' : 'ghost'}
           size="sm"
@@ -264,6 +396,23 @@ export default function ProjectSettingsPage() {
           onClick={() => setTab('general')}
         >
           General
+        </Button>
+        <Button
+          variant={tab === 'data' ? 'primary' : 'ghost'}
+          size="sm"
+          onClick={() => setTab('data')}
+        >
+          Data & retention
+        </Button>
+        <Button
+          variant={tab === 'audit' ? 'primary' : 'ghost'}
+          size="sm"
+          onClick={() => {
+            setAuditPage(1);
+            setTab('audit');
+          }}
+        >
+          Audit log
         </Button>
       </div>
 
@@ -393,11 +542,11 @@ export default function ProjectSettingsPage() {
             </Table>
           </TableContainer>
         </div>
-      ) : (
+      ) : tab === 'general' ? (
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>General configuration</CardTitle>
+              <CardTitle>General & retention configuration</CardTitle>
               {!canManageProject ? (
                 <Badge className="border border-border bg-bg text-muted">
                   Read-only for {ROLE_LABELS[project.role]}
@@ -443,6 +592,27 @@ export default function ProjectSettingsPage() {
                 />
               </div>
 
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input
+                  label="Uploaded ZIP retention (days, 0 = delete after normalise)"
+                  type="number"
+                  min={0}
+                  max={3650}
+                  value={zipRetentionDays}
+                  onChange={(e) => setZipRetentionDays(e.target.value)}
+                  disabled={!canManageProject || savingGeneral}
+                />
+                <Input
+                  label="Normalised records retention (days)"
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={recordRetentionDays}
+                  onChange={(e) => setRecordRetentionDays(e.target.value)}
+                  disabled={!canManageProject || savingGeneral}
+                />
+              </div>
+
               <div>
                 <Button
                   type="submit"
@@ -453,19 +623,140 @@ export default function ProjectSettingsPage() {
               </div>
             </form>
           </Card>
+        </div>
+      ) : tab === 'data' ? (
+        <div className="flex flex-col gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Data export & retention</CardTitle>
+            </CardHeader>
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+                <div>
+                  <p className="text-[14px] font-medium text-text">
+                    Export complete project archive (JSON)
+                  </p>
+                  <p className="text-[13px] text-muted">
+                    Downloads normalised records, integrity rules, runs, issues,
+                    investigation notes, and audit history.
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  disabled={!canExportProject || exportingData}
+                  onClick={() => void handleExportProject()}
+                >
+                  <Download size={14} strokeWidth={1.75} />
+                  <span>{exportingData ? 'Exporting...' : 'Export JSON'}</span>
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-[14px] font-medium text-text">
+                    Apply retention cleanup now
+                  </p>
+                  <p className="text-[13px] text-muted">
+                    Removes uploaded ZIP/JSON source files older than{' '}
+                    {project.zipRetentionDays} day(s) and normalised records
+                    older than {project.recordRetentionDays} day(s).
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  disabled={!canManageProject || cleaningRetention}
+                  onClick={() => void handleRunRetentionCleanup()}
+                >
+                  <Sparkles size={14} strokeWidth={1.75} />
+                  <span>
+                    {cleaningRetention ? 'Cleaning...' : 'Run retention cleanup'}
+                  </span>
+                </Button>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Uploaded datasets ({datasets.length})</CardTitle>
+            </CardHeader>
+            {datasets.length === 0 ? (
+              <p className="text-[13px] text-muted">No datasets uploaded yet.</p>
+            ) : (
+              <TableContainer>
+                <Table>
+                  <TableHead>
+                    <tr>
+                      <TableHeaderCell>Dataset</TableHeaderCell>
+                      <TableHeaderCell>Status</TableHeaderCell>
+                      <TableHeaderCell>Records</TableHeaderCell>
+                      <TableHeaderCell>Uploaded</TableHeaderCell>
+                      <TableHeaderCell className="text-right">
+                        Actions
+                      </TableHeaderCell>
+                    </tr>
+                  </TableHead>
+                  <tbody>
+                    {datasets.map((ds) => (
+                      <TableRow key={ds.id}>
+                        <TableCell className="font-medium text-text">
+                          {ds.name}
+                        </TableCell>
+                        <TableCell>
+                          <Badge className="border border-border bg-bg text-muted">
+                            {ds.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-mono text-[12px] tabular-nums text-muted">
+                          {ds.recordCount}
+                        </TableCell>
+                        <TableCell className="font-mono text-[12px] tabular-nums text-muted">
+                          {new Date(ds.createdAt).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={!canManageProject}
+                              onClick={() => void handleDeleteDatasetUploads(ds.id)}
+                            >
+                              Delete upload files
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              disabled={!canManageProject}
+                              onClick={() => void handleDeleteDataset(ds.id)}
+                            >
+                              Delete dataset
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </tbody>
+                </Table>
+              </TableContainer>
+            )}
+          </Card>
 
           <Card className="border-status-open/60">
             <CardHeader>
-              <CardTitle className="text-status-open">Danger zone</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-status-open">
+                <ShieldAlert size={16} strokeWidth={1.75} />
+                <span>Danger zone</span>
+              </CardTitle>
             </CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="text-[14px] font-medium text-text">
-                  Delete project
+                  Delete project permanently
                 </p>
                 <p className="text-[13px] text-muted">
-                  Permanently removes this project, its memberships, and audit
-                  events. Restricted to Project Owners.
+                  Permanently deletes this project from PostgreSQL and removes
+                  all files in uploads and reports storage. Restricted to Project
+                  Owners.
                 </p>
               </div>
               <Button
@@ -482,6 +773,112 @@ export default function ProjectSettingsPage() {
               </Button>
             </div>
           </Card>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <Card>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                label="Filter by action"
+                placeholder="e.g. ISSUE_STATUS_UPDATED"
+                value={auditActionFilter}
+                onChange={(e) => {
+                  setAuditPage(1);
+                  setAuditActionFilter(e.target.value);
+                }}
+              />
+              <Select
+                label="Filter by target type"
+                value={auditTargetFilter}
+                onChange={(e) => {
+                  setAuditPage(1);
+                  setAuditTargetFilter(e.target.value);
+                }}
+                options={[
+                  { value: '', label: 'All targets' },
+                  { value: 'PROJECT', label: 'Project' },
+                  { value: 'DATASET', label: 'Dataset' },
+                  { value: 'ANALYSIS_RUN', label: 'Analysis Run' },
+                  { value: 'SIMULATION_RUN', label: 'Simulation Run' },
+                  { value: 'ISSUE', label: 'Issue' },
+                  { value: 'RULE', label: 'Integrity Rule' },
+                  { value: 'MEMBER', label: 'Membership' },
+                ]}
+              />
+            </div>
+          </Card>
+
+          {loadingAudit ? (
+            <Card>
+              <p className="text-[13px] text-muted">Loading audit events...</p>
+            </Card>
+          ) : auditEvents.length === 0 ? (
+            <Card>
+              <p className="text-[13px] text-muted">
+                No audit events match your filters.
+              </p>
+            </Card>
+          ) : (
+            <TableContainer>
+              <Table>
+                <TableHead>
+                  <tr>
+                    <TableHeaderCell>Timestamp</TableHeaderCell>
+                    <TableHeaderCell>Action</TableHeaderCell>
+                    <TableHeaderCell>Actor</TableHeaderCell>
+                    <TableHeaderCell>Target</TableHeaderCell>
+                    <TableHeaderCell>Details</TableHeaderCell>
+                  </tr>
+                </TableHead>
+                <tbody>
+                  {auditEvents.map((ev) => (
+                    <TableRow key={ev.id}>
+                      <TableCell className="font-mono text-[12px] text-muted tabular-nums">
+                        {new Date(ev.createdAt).toLocaleString()}
+                      </TableCell>
+                      <TableCell className="font-mono text-[12px] font-semibold text-text">
+                        {ev.action}
+                      </TableCell>
+                      <TableCell className="text-[13px] text-text">
+                        {ev.actorName ?? 'System'}
+                      </TableCell>
+                      <TableCell className="font-mono text-[12px] text-muted">
+                        {ev.targetType}
+                        {ev.targetId ? `:${ev.targetId.slice(0, 8)}` : ''}
+                      </TableCell>
+                      <TableCell className="font-mono text-[11px] text-muted">
+                        {ev.metadata ? JSON.stringify(ev.metadata) : '—'}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </Table>
+            </TableContainer>
+          )}
+
+          <div className="flex items-center justify-between text-[13px] text-muted">
+            <span>
+              Showing {auditEvents.length} of {auditTotal} audit event(s)
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={auditPage <= 1}
+                onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={auditPage * 20 >= auditTotal}
+                onClick={() => setAuditPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 

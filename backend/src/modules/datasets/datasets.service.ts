@@ -449,7 +449,7 @@ export async function getFieldMappingPreview(
   const dataset = await prisma.dataset.findFirst({
     where: { id: datasetId, projectId },
     include: {
-      project: { select: { currency: true } },
+      project: { select: { currency: true, zipRetentionDays: true } },
       sourceFiles: { orderBy: { filename: 'asc' } },
     },
   });
@@ -535,7 +535,7 @@ export async function normaliseAndPersistDataset(
   const dataset = await prisma.dataset.findFirst({
     where: { id: datasetId, projectId },
     include: {
-      project: { select: { currency: true } },
+      project: { select: { currency: true, zipRetentionDays: true } },
       sourceFiles: { orderBy: { filename: 'asc' } },
     },
   });
@@ -678,6 +678,21 @@ export async function normaliseAndPersistDataset(
     return updated;
   });
 
+  const shouldPurgeRawImmediately = dataset.project.zipRetentionDays === 0;
+  if (shouldPurgeRawImmediately) {
+    await removeDatasetStorage(projectId, dataset.id);
+    await prisma.$transaction([
+      prisma.dataset.update({
+        where: { id: dataset.id },
+        data: { storagePath: null },
+      }),
+      prisma.sourceFile.updateMany({
+        where: { datasetId: dataset.id, projectId },
+        data: { storagePath: null },
+      }),
+    ]);
+  }
+
   return {
     dataset: mapDataset(updatedDataset),
     normalisedCount: allNormalised.length,
@@ -690,4 +705,81 @@ export async function normaliseAndPersistDataset(
       servicesDetected: correlation.servicesDetected,
     },
   };
+}
+
+export async function deleteDatasetUploadFiles(
+  projectId: string,
+  datasetId: string,
+  actorId: string,
+): Promise<DatasetSummary> {
+  const existing = await prisma.dataset.findFirst({
+    where: { id: datasetId, projectId },
+    include: { sourceFiles: { orderBy: { filename: 'asc' } } },
+  });
+  if (!existing) {
+    throw new NotFoundError('Dataset not found.');
+  }
+
+  await removeDatasetStorage(projectId, datasetId);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.sourceFile.updateMany({
+      where: { datasetId, projectId },
+      data: { storagePath: null },
+    });
+
+    const ds = await tx.dataset.update({
+      where: { id: datasetId },
+      data: { storagePath: null },
+      include: { sourceFiles: { orderBy: { filename: 'asc' } } },
+    });
+
+    await tx.auditEvent.create({
+      data: {
+        projectId,
+        actorId,
+        action: 'DATASET_UPLOADS_DELETED',
+        targetType: 'DATASET',
+        targetId: datasetId,
+        metadata: {
+          datasetName: existing.name,
+          originalFilename: existing.originalFilename,
+        },
+      },
+    });
+
+    return ds;
+  });
+
+  return mapDataset(updated);
+}
+
+export async function deleteDatasetCompletely(
+  projectId: string,
+  datasetId: string,
+  actorId: string,
+): Promise<void> {
+  const existing = await prisma.dataset.findFirst({
+    where: { id: datasetId, projectId },
+    select: { id: true, name: true },
+  });
+  if (!existing) {
+    throw new NotFoundError('Dataset not found.');
+  }
+
+  await removeDatasetStorage(projectId, datasetId);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.dataset.delete({ where: { id: datasetId } });
+    await tx.auditEvent.create({
+      data: {
+        projectId,
+        actorId,
+        action: 'DATASET_DELETED',
+        targetType: 'DATASET',
+        targetId: datasetId,
+        metadata: { datasetName: existing.name },
+      },
+    });
+  });
 }

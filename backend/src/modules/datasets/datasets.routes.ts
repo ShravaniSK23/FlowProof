@@ -9,6 +9,8 @@ import { ValidationError } from '../../middleware/error-handler';
 import { handleDatasetUpload } from '../../middleware/upload-limits';
 import { validateBody } from '../../middleware/validate';
 import {
+  deleteDatasetCompletely,
+  deleteDatasetUploadFiles,
   getDatasetById,
   getFieldMappingPreview,
   listDatasets,
@@ -177,6 +179,48 @@ datasetsRouter.post(
         req.body.defaultCurrency,
       );
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+datasetsRouter.delete(
+  '/:datasetId/uploads',
+  requireProjectPermission('PROJECT_MANAGE'),
+  async (req: Request, res: Response, next) => {
+    try {
+      const parsedId = uuidParamSchema.safeParse(req.params.datasetId);
+      if (!parsedId.success) {
+        throw new ValidationError('Invalid dataset identifier.');
+      }
+      const dataset = await deleteDatasetUploadFiles(
+        req.projectMembership!.projectId,
+        parsedId.data,
+        req.authUser!.id,
+      );
+      res.status(200).json({ dataset });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+datasetsRouter.delete(
+  '/:datasetId',
+  requireProjectPermission('PROJECT_MANAGE'),
+  async (req: Request, res: Response, next) => {
+    try {
+      const parsedId = uuidParamSchema.safeParse(req.params.datasetId);
+      if (!parsedId.success) {
+        throw new ValidationError('Invalid dataset identifier.');
+      }
+      await deleteDatasetCompletely(
+        req.projectMembership!.projectId,
+        parsedId.data,
+        req.authUser!.id,
+      );
+      res.status(204).send();
     } catch (err) {
       next(err);
     }

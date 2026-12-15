@@ -450,11 +450,35 @@ export interface ExpectedActualDiff {
   differingFields: string[];
 }
 
+export interface InvestigationNoteItem {
+  id: string;
+  issueId: string;
+  projectId: string;
+  authorId: string | null;
+  authorName: string | null;
+  authorEmail: string | null;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IssueHistoryItem {
+  id: string;
+  action: string;
+  actorId: string | null;
+  actorName: string | null;
+  timestamp: string;
+  summary: string;
+  metadata: Record<string, unknown> | null;
+}
+
 export interface IssueDetailResponse {
   issue: DetectedIssueSummary;
   violatedRule: IntegrityRuleConfig | null;
   diff: ExpectedActualDiff;
   timeline: TimelineEventItem[];
+  notes: InvestigationNoteItem[];
+  history: IssueHistoryItem[];
 }
 
 export interface PaginatedIssuesResponse {
@@ -462,4 +486,87 @@ export interface PaginatedIssuesResponse {
   total: number;
   page: number;
   limit: number;
+}
+
+export interface PaginatedAuditEventsResponse {
+  items: AuditEventItem[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export type ReportRunType = 'ANALYSIS' | 'SIMULATION';
+export type ReportFormat = 'PDF' | 'CSV';
+
+export interface ReportRunSummary {
+  id: string;
+  runType: ReportRunType;
+  title: string;
+  datasetId: string;
+  datasetName: string;
+  status: RunStatus;
+  createdAt: string;
+  totalRecords: number;
+  totalTransactions: number;
+  checksPerformed: number;
+  checksPassed: number;
+  checksFailed: number;
+  issuesFound: number;
+  scenarioName?: string;
+  affectedTransactionId?: string;
+  detected?: boolean;
+}
+
+export interface ReportIssueEntry {
+  issueCode: string;
+  transactionId: string;
+  affectedServices: string[];
+  category: IssueCategory | string;
+  severity: SeverityLevel | null;
+  status: IssueStatus | null;
+  ruleKey: string;
+  title: string;
+  description: string;
+  expectedBehavior: string;
+  actualBehavior: string;
+  evidenceCount: number;
+  supportingRecordIds: string[];
+  notesSummary: string[];
+  detectedAt: string;
+}
+
+export interface ReportPreviewResponse {
+  project: {
+    id: string;
+    name: string;
+    description: string | null;
+    environment: ProjectEnvironment;
+    currency: string;
+    workflow: string[];
+  };
+  run: ReportRunSummary;
+  generatedAt: string;
+  issues: ReportIssueEntry[];
+  investigationHistory: AuditEventItem[];
+}
+
+export interface RetentionCleanupSummary {
+  projectId: string;
+  expiredZipDatasetsCount: number;
+  purgedRecordDatasetsCount: number;
+  deletedRecordCount: number;
+  executedAt: string;
+}
+
+export interface ProjectExportPayload {
+  exportedAt: string;
+  project: ProjectSummary;
+  rules: IntegrityRuleConfig[];
+  datasets: DatasetSummary[];
+  normalisedRecords: NormalisedTransactionRecord[];
+  analysisRuns: AnalysisRunSummary[];
+  simulationRuns: SimulationRunSummary[];
+  issues: DetectedIssueSummary[];
+  investigationNotes: InvestigationNoteItem[];
+  auditEvents: AuditEventItem[];
 }

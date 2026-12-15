@@ -344,3 +344,28 @@ export const issuesListQuerySchema = paginationQuerySchema.extend({
   analysisRunId: z.string().uuid().optional(),
   transactionId: z.string().trim().min(1).optional(),
 });
+
+export const updateIssueStatusSchema = z.object({
+  status: issueStatusSchema,
+  comment: z.string().trim().max(1000).optional(),
+});
+
+export const createInvestigationNoteSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(1, 'Note content is required')
+    .max(4000, 'Note content must be at most 4000 characters'),
+});
+
+export const updateInvestigationNoteSchema = createInvestigationNoteSchema;
+
+export const auditLogQuerySchema = paginationQuerySchema.extend({
+  action: z.string().trim().min(1).max(80).optional(),
+  targetType: z.string().trim().min(1).max(40).optional(),
+});
+
+export const reportDownloadQuerySchema = z.object({
+  format: z.enum(['pdf', 'csv']).default('pdf'),
+  type: z.enum(['analysis', 'simulation']).default('analysis'),
+});

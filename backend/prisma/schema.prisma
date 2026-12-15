@@ -85,9 +85,10 @@ model User {
   createdProjects  Project[]           @relation("ProjectCreator")
   memberships      ProjectMembership[]
   uploadedDatasets Dataset[]           @relation("DatasetUploader")
-  analysisRuns     AnalysisRun[]       @relation("AnalysisTrigger")
-  simulationRuns   SimulationRun[]     @relation("SimulationTrigger")
-  auditEvents      AuditEvent[]        @relation("AuditActor")
+  analysisRuns       AnalysisRun[]       @relation("AnalysisTrigger")
+  simulationRuns     SimulationRun[]     @relation("SimulationTrigger")
+  investigationNotes InvestigationNote[] @relation("NoteAuthor")
+  auditEvents        AuditEvent[]        @relation("AuditActor")
 
   @@map("users")
 }
@@ -115,6 +116,7 @@ model Project {
   analysisRuns       AnalysisRun[]
   simulationRuns     SimulationRun[]
   issues             Issue[]
+  investigationNotes InvestigationNote[]
   evidence           Evidence[]
   auditEvents        AuditEvent[]
 
@@ -320,8 +322,9 @@ model Issue {
 
   project     Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   analysisRun AnalysisRun    @relation(fields: [analysisRunId], references: [id], onDelete: Cascade)
-  rule        IntegrityRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  rule        IntegrityRule?      @relation(fields: [ruleId], references: [id], onDelete: SetNull)
   evidence    Evidence[]
+  notes       InvestigationNote[]
 
   @@unique([projectId, issueCode])
   @@index([projectId, status])
@@ -376,4 +379,22 @@ model SimulationRun {
   @@index([projectId, createdAt])
   @@index([datasetId])
   @@map("simulation_runs")
+}
+
+model InvestigationNote {
+  id        String   @id @default(uuid())
+  projectId String   @map("project_id")
+  issueId   String   @map("issue_id")
+  authorId  String?  @map("author_id")
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issue   Issue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author  User?   @relation("NoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([issueId, createdAt])
+  @@index([projectId])
+  @@map("investigation_notes")
 }

@@ -2,11 +2,23 @@
 
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { ArrowUpRight, Eye, ShieldAlert } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
+  ArrowUpRight,
+  Clock,
+  Eye,
+  MessageSquarePlus,
+  RefreshCw,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react';
+import {
+  hasProjectPermission,
   ISSUE_CATEGORY_LABELS,
+  ISSUE_STATUS_META,
+  ISSUE_STATUSES,
   type IssueDetailResponse,
+  type IssueStatus,
   type ProjectSummary,
 } from '@flowproof/shared';
 import {
@@ -24,9 +36,11 @@ import {
   CardTitle,
   SeverityBadge,
   StatusBadge,
+  useToast,
 } from '@/components/ui';
 import { useAuth } from '@/hooks/use-auth';
 import {
+  analysisApi,
   ApiClientError,
   issuesApi,
   projectsApi,
@@ -38,6 +52,7 @@ export default function IssueDetailPage() {
     issueId: string;
   }>();
   const { user, loading: authLoading } = useAuth();
+  const { addToast } = useToast();
   const router = useRouter();
 
   const [project, setProject] = useState<ProjectSummary | null>(null);
@@ -47,6 +62,22 @@ export default function IssueDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeEvidence, setActiveEvidence] =
     useState<EvidenceRecordPreview | null>(null);
+  const [activeTab, setActiveTab] = useState<'notes' | 'history'>('notes');
+  const [noteInput, setNoteInput] = useState('');
+  const [submittingNote, setSubmittingNote] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [rerunning, setRerunning] = useState(false);
+
+  const fetchDetail = useCallback(async () => {
+    const [projRes, listRes, detailRes] = await Promise.all([
+      projectsApi.get(projectId),
+      projectsApi.list(),
+      issuesApi.get(projectId, issueId),
+    ]);
+    setProject(projRes.project);
+    setProjects(listRes.projects);
+    setDetail(detailRes);
+  }, [projectId, issueId]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -60,15 +91,7 @@ export default function IssueDetailPage() {
       setLoading(true);
       setError(null);
       try {
-        const [projRes, listRes, detailRes] = await Promise.all([
-          projectsApi.get(projectId),
-          projectsApi.list(),
-          issuesApi.get(projectId, issueId),
-        ]);
-        if (cancelled) return;
-        setProject(projRes.project);
-        setProjects(listRes.projects);
-        setDetail(detailRes);
+        await fetchDetail();
       } catch (err) {
         if (cancelled) return;
         if (err instanceof ApiClientError && err.status === 401) {
@@ -87,7 +110,7 @@ export default function IssueDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, user, projectId, issueId, router]);
+  }, [authLoading, user, router, fetchDetail]);
 
   if (authLoading || loading) {
     return (
@@ -117,7 +140,87 @@ export default function IssueDetailPage() {
     );
   }
 
-  const { issue, violatedRule, diff, timeline } = detail;
+  const { issue, violatedRule, diff, timeline, notes, history } = detail;
+  const canInvestigate = hasProjectPermission(project.role, 'ISSUE_INVESTIGATE');
+  const canRunAnalysis = hasProjectPermission(project.role, 'ANALYSIS_RUN');
+
+  const handleStatusChange = async (newStatus: IssueStatus) => {
+    if (newStatus === issue.status) return;
+    setUpdatingStatus(true);
+    try {
+      await issuesApi.updateStatus(project.id, issue.id, { status: newStatus });
+      await fetchDetail();
+      addToast('success', `Issue marked as ${ISSUE_STATUS_META[newStatus].label}.`);
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to update issue status.',
+      );
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
+  const handleAddNote = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const content = noteInput.trim();
+    if (!content) return;
+    setSubmittingNote(true);
+    try {
+      await issuesApi.addNote(project.id, issue.id, content);
+      setNoteInput('');
+      await fetchDetail();
+      addToast('success', 'Investigation note added.');
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiClientError ? err.message : 'Failed to add note.',
+      );
+    } finally {
+      setSubmittingNote(false);
+    }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    try {
+      await issuesApi.deleteNote(project.id, issue.id, noteId);
+      await fetchDetail();
+      addToast('info', 'Note deleted.');
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiClientError ? err.message : 'Failed to delete note.',
+      );
+    }
+  };
+
+  const handleRerunAnalysis = async () => {
+    setRerunning(true);
+    try {
+      const runInfo = await analysisApi.getRun(project.id, issue.analysisRunId);
+      const rerun = await analysisApi.run(project.id, {
+        datasetId: runInfo.run.datasetId,
+      });
+      await fetchDetail();
+      const autoRes = rerun.run.verification?.autoResolvedCount ?? 0;
+      const reopened = rerun.run.verification?.reopenedCount ?? 0;
+      addToast(
+        'success',
+        `Re-run finished (${rerun.run.issuesFound} issue(s) found, ${autoRes} auto-resolved, ${reopened} reopened).`,
+      );
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof ApiClientError
+          ? err.message
+          : 'Failed to re-run analysis.',
+      );
+    } finally {
+      setRerunning(false);
+    }
+  };
 
   return (
     <AppShell project={project} projects={projects}>
@@ -153,14 +256,50 @@ export default function IssueDetailPage() {
           <p className="mt-1 text-[14px] text-muted">{issue.description}</p>
         </div>
 
-        <Link
-          href={`/projects/${project.id}/transactions?transactionId=${encodeURIComponent(issue.transactionId)}`}
-        >
-          <Button variant="secondary" size="sm">
-            <span>Open full timeline</span>
-            <ArrowUpRight size={14} strokeWidth={1.75} />
-          </Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {canInvestigate ? (
+            <select
+              aria-label="Update issue status"
+              value={issue.status}
+              disabled={updatingStatus}
+              onChange={(e) =>
+                void handleStatusChange(e.target.value as IssueStatus)
+              }
+              className="h-9 rounded-control border border-border bg-surface px-2.5 text-[13px] font-medium text-text"
+            >
+              {ISSUE_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {ISSUE_STATUS_META[st].label}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          {canRunAnalysis ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={rerunning}
+              onClick={() => void handleRerunAnalysis()}
+            >
+              <RefreshCw
+                size={14}
+                strokeWidth={1.75}
+                className={rerunning ? 'animate-spin' : ''}
+              />
+              <span>{rerunning ? 'Re-running...' : 'Re-run analysis'}</span>
+            </Button>
+          ) : null}
+
+          <Link
+            href={`/projects/${project.id}/transactions?transactionId=${encodeURIComponent(issue.transactionId)}`}
+          >
+            <Button variant="secondary" size="sm">
+              <span>Open full timeline</span>
+              <ArrowUpRight size={14} strokeWidth={1.75} />
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="flex flex-col gap-6">
@@ -278,6 +417,131 @@ export default function IssueDetailPage() {
             onInspectEvidence={(rec) => setActiveEvidence(rec)}
             compact
           />
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Button
+                variant={activeTab === 'notes' ? 'primary' : 'ghost'}
+                size="sm"
+                onClick={() => setActiveTab('notes')}
+              >
+                Investigation notes ({notes.length})
+              </Button>
+              <Button
+                variant={activeTab === 'history' ? 'primary' : 'ghost'}
+                size="sm"
+                onClick={() => setActiveTab('history')}
+              >
+                History ({history.length})
+              </Button>
+            </div>
+          </CardHeader>
+
+          {activeTab === 'notes' ? (
+            <div className="flex flex-col gap-4">
+              {notes.length === 0 ? (
+                <p className="text-[13px] text-muted">
+                  No investigation notes recorded yet.
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-2.5">
+                  {notes.map((note) => (
+                    <li
+                      key={note.id}
+                      className="rounded-control border border-border bg-bg p-3"
+                    >
+                      <div className="mb-1 flex items-center justify-between gap-2 text-[12px] text-muted">
+                        <span>
+                          <span className="font-semibold text-text">
+                            {note.authorName ?? 'Team member'}
+                          </span>
+                          {' • '}
+                          <span className="font-mono tabular-nums">
+                            {new Date(note.createdAt).toLocaleString()}
+                          </span>
+                        </span>
+                        {canInvestigate ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteNote(note.id)}
+                            aria-label="Delete investigation note"
+                            className="rounded p-1 text-muted hover:text-status-open"
+                          >
+                            <Trash2 size={13} strokeWidth={1.75} />
+                          </button>
+                        ) : null}
+                      </div>
+                      <p className="whitespace-pre-wrap text-[13px] text-text">
+                        {note.content}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {canInvestigate ? (
+                <form
+                  onSubmit={handleAddNote}
+                  className="flex flex-col gap-2 border-t border-border pt-3"
+                >
+                  <label
+                    htmlFor="investigation-note-input"
+                    className="text-[12px] font-medium text-muted"
+                  >
+                    Add investigation note
+                  </label>
+                  <textarea
+                    id="investigation-note-input"
+                    rows={3}
+                    placeholder="Document root cause findings, owner handoff, or fix verification..."
+                    value={noteInput}
+                    onChange={(e) => setNoteInput(e.target.value)}
+                    disabled={submittingNote}
+                    className="w-full rounded-control border border-border bg-bg px-3 py-2 text-[13px] text-text placeholder:text-faint focus:border-brand-600 focus:outline-none"
+                  />
+                  <div className="flex justify-end">
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={submittingNote || !noteInput.trim()}
+                    >
+                      <MessageSquarePlus size={14} strokeWidth={1.75} />
+                      <span>{submittingNote ? 'Posting...' : 'Post note'}</span>
+                    </Button>
+                  </div>
+                </form>
+              ) : null}
+            </div>
+          ) : (
+            <ul className="divide-y divide-border rounded-control border border-border bg-bg">
+              {history.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-[13px]"
+                >
+                  <div className="flex items-center gap-2">
+                    <Clock
+                      size={14}
+                      strokeWidth={1.75}
+                      className="text-muted"
+                      aria-hidden="true"
+                    />
+                    <span className="font-medium text-text">{item.summary}</span>
+                    {item.actorName ? (
+                      <span className="text-[12px] text-muted">
+                        by {item.actorName}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="font-mono text-[12px] text-muted tabular-nums">
+                    {new Date(item.timestamp).toLocaleString()}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
 

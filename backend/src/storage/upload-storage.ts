@@ -109,3 +109,11 @@ export async function removeDatasetStorage(
   );
   await fs.promises.rm(datasetDir, { recursive: true, force: true });
 }
+
+export async function removeProjectUploadStorage(
+  projectId: string,
+): Promise<void> {
+  assertSafeId(projectId, 'projectId');
+  const projectDir = resolveContainedPath(getUploadsRoot(), projectId);
+  await fs.promises.rm(projectDir, { recursive: true, force: true });
+}
