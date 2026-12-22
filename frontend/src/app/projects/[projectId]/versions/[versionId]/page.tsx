@@ -128,8 +128,8 @@ export default function ProjectVersionDetailPage() {
             Version not found
           </h1>
           <div className="mt-4">
-            <Link href={`/projects/${projectId}/versions`}>
-              <Button variant="secondary">Back to versions</Button>
+            <Link href={`/projects/${projectId}/upload?versionTab=history#dataset-library`}>
+              <Button variant="secondary">Back to Dataset Library</Button>
             </Link>
           </div>
         </Card>
@@ -145,11 +145,11 @@ export default function ProjectVersionDetailPage() {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
-            href={`/projects/${project.id}/versions`}
+            href={`/projects/${project.id}/upload?versionTab=history#dataset-library`}
             className="mb-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-text"
           >
             <ArrowLeft size={14} strokeWidth={1.75} />
-            <span>Back to versions</span>
+            <span>Back to Dataset Library</span>
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
             <GitBranch size={20} strokeWidth={1.75} className="text-brand-600" />
@@ -175,7 +175,7 @@ export default function ProjectVersionDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           {version.parentVersionId && version.analysisRunId ? (
             <Link
-              href={`/projects/${project.id}/versions?tab=compare&baseVersionId=${version.parentVersionId}&targetVersionId=${version.id}`}
+              href={`/projects/${project.id}/upload?versionTab=compare&baseVersionId=${version.parentVersionId}&targetVersionId=${version.id}#dataset-library`}
             >
               <Button variant="secondary" size="sm">
                 <ArrowLeftRight size={14} strokeWidth={1.75} />

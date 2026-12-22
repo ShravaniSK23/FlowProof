@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   FileBarChart2,
   FlaskConical,
-  GitBranch,
   GitCommitHorizontal,
   LayoutDashboard,
   Lock,
@@ -81,13 +80,6 @@ const NAV_ITEMS: readonly NavItem[] = [
     implemented: true,
   },
   {
-    key: 'versions',
-    label: 'Versions',
-    href: (id) => `/projects/${id}/versions`,
-    icon: GitBranch,
-    implemented: true,
-  },
-  {
     key: 'reports',
     label: 'Reports',
     href: (id) => `/projects/${id}/reports`,
@@ -152,7 +144,10 @@ export function AppShell({ project, projects, children }: AppShellProps) {
               const isActive =
                 item.key === 'overview'
                   ? pathname === targetHref
-                  : pathname.startsWith(targetHref);
+                  : item.key === 'upload'
+                    ? pathname.startsWith(targetHref) ||
+                      pathname.startsWith(`/projects/${project.id}/versions`)
+                    : pathname.startsWith(targetHref);
 
               const roleBlocked =
                 item.requiredPermission !== undefined &&
