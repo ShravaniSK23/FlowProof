@@ -74,6 +74,13 @@ enum RunStatus {
   FAILED
 }
 
+enum SimulationOutcome {
+  DETECTED
+  NOT_DETECTED
+  INCONCLUSIVE
+  INJECTION_FAILED
+}
+
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -358,23 +365,29 @@ model Evidence {
 }
 
 model SimulationRun {
-  id                     String    @id @default(uuid())
-  projectId              String    @map("project_id")
-  datasetId              String    @map("dataset_id")
-  triggeredById          String?   @map("triggered_by_id")
-  scenarioKey            String    @map("scenario_key")
-  scenarioName           String    @map("scenario_name")
+  id                     String            @id @default(uuid())
+  projectId              String            @map("project_id")
+  datasetId              String            @map("dataset_id")
+  triggeredById          String?           @map("triggered_by_id")
+  scenarioKey            String            @map("scenario_key")
+  scenarioName           String            @map("scenario_name")
   parameters             Json
-  affectedTransactionId  String    @map("affected_transaction_id")
-  expectedBehavior       String    @map("expected_behavior")
-  observedResult         String    @map("observed_result")
+  affectedTransactionId  String            @map("affected_transaction_id")
+  expectedBehavior       String            @map("expected_behavior")
+  observedResult         String            @map("observed_result")
   detected               Boolean
-  status                 RunStatus @default(COMPLETED)
-  totalRecords           Int       @map("total_records")
-  issuesFound            Int       @map("issues_found")
-  simulatedIssues        Json      @map("simulated_issues")
-  simulatedRecordsSample Json?     @map("simulated_records_sample")
-  createdAt              DateTime  @default(now()) @map("created_at")
+  outcome                SimulationOutcome @default(NOT_DETECTED)
+  injectionSucceeded     Boolean           @default(true) @map("injection_succeeded")
+  mutationSummary        String            @default("") @map("mutation_summary")
+  expectedFindings       Json?             @map("expected_findings")
+  actualFindings         Json?             @map("actual_findings")
+  evidenceReferences     Json?             @map("evidence_references")
+  status                 RunStatus         @default(COMPLETED)
+  totalRecords           Int               @map("total_records")
+  issuesFound            Int               @map("issues_found")
+  simulatedIssues        Json              @map("simulated_issues")
+  simulatedRecordsSample Json?             @map("simulated_records_sample")
+  createdAt              DateTime          @default(now()) @map("created_at")
 
   project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   dataset     Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)

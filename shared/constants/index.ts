@@ -5,6 +5,7 @@ import type {
   ProjectEnvironment,
   ProjectPermission,
   SeverityLevel,
+  SimulationOutcome,
   UserRole,
 } from '../types';
 
@@ -148,6 +149,20 @@ export const ISSUE_STATUS_META: Record<
   },
   RESOLVED: { label: 'Resolved', icon: 'check-circle', token: 'resolved' },
   REOPENED: { label: 'Reopened', icon: 'rotate-ccw', token: 'reopened' },
+};
+
+export const SIMULATION_OUTCOMES: readonly SimulationOutcome[] = [
+  'DETECTED',
+  'NOT_DETECTED',
+  'INCONCLUSIVE',
+  'INJECTION_FAILED',
+] as const;
+
+export const SIMULATION_OUTCOME_LABELS: Record<SimulationOutcome, string> = {
+  DETECTED: 'Detected',
+  NOT_DETECTED: 'Not detected',
+  INCONCLUSIVE: 'Inconclusive',
+  INJECTION_FAILED: 'Injection failed',
 };
 
 export const CANONICAL_FIELDS: readonly CanonicalFieldName[] = [

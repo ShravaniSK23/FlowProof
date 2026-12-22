@@ -11,6 +11,7 @@ import type {
   RunStatus,
   SeverityLevel,
   SimulatedIssueSnapshot,
+  SimulationOutcome,
 } from '@flowproof/shared';
 import { prisma } from '../../config/database';
 import {
@@ -69,6 +70,10 @@ export async function listProjectReportRuns(
     scenarioName: sim.scenarioName,
     affectedTransactionId: sim.affectedTransactionId,
     detected: sim.detected,
+    outcome:
+      (sim.outcome as SimulationOutcome) ??
+      (sim.detected ? 'DETECTED' : 'NOT_DETECTED'),
+    mutationSummary: sim.mutationSummary ?? '',
   }));
 
   return [...analysisSummaries, ...simulationSummaries].sort(
@@ -217,7 +222,11 @@ export async function getReportPreview(
     expectedBehavior: snap.expectedBehavior,
     actualBehavior: snap.actualBehavior,
     evidenceCount: snap.evidenceCount,
-    supportingRecordIds: [],
+    supportingRecordIds: Array.isArray(snap.evidenceReferences)
+      ? snap.evidenceReferences
+          .map((ref) => ref.transactionRecordId ?? ref.eventId ?? '')
+          .filter(Boolean)
+      : [],
     notesSummary: [],
     detectedAt: sim.createdAt.toISOString(),
   }));
@@ -248,6 +257,10 @@ export async function getReportPreview(
       scenarioName: sim.scenarioName,
       affectedTransactionId: sim.affectedTransactionId,
       detected: sim.detected,
+      outcome:
+        (sim.outcome as SimulationOutcome) ??
+        (sim.detected ? 'DETECTED' : 'NOT_DETECTED'),
+      mutationSummary: sim.mutationSummary ?? '',
     },
     generatedAt: new Date().toISOString(),
     issues,

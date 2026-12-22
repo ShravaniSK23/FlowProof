@@ -1,3 +1,4 @@
+import { resolvePreferredServiceNameForRole } from '../../correlation/service-role-resolver';
 import {
   findAnchorTimestamp,
   findTargetRecords,
@@ -12,6 +13,7 @@ export const duplicateWebhookScenario: FailureScenarioModule = {
     description:
       'Simulates the same webhook event arriving more than once for a transaction.',
     defaultTargetService: 'webhook',
+    supportedTargetRoles: ['webhook'],
     expectedCategories: ['DUPLICATE_WEBHOOK'],
     defaultExpectedBehavior:
       'Integrity engine detects duplicate webhook delivery for the transaction.',
@@ -21,6 +23,7 @@ export const duplicateWebhookScenario: FailureScenarioModule = {
       isolatedCopy,
       params.transactionId,
       params.targetService,
+      params.serviceMappings,
     );
 
     if (existing.length > 0) {
@@ -40,19 +43,25 @@ export const duplicateWebhookScenario: FailureScenarioModule = {
       );
       return {
         mutatedRecords: [...isolatedCopy, dup],
-        mutationSummary: `Duplicated webhook event (${dup.event_id}) for ${params.transactionId}.`,
+        injectionSucceeded: true,
+        mutationSummary: `Duplicated existing "${source.service_name}" event (${dup.event_id}) on ${params.transactionId}.`,
       };
     }
 
     const baseMs = findAnchorTimestamp(isolatedCopy, params.transactionId);
+    const resolvedServiceName = resolvePreferredServiceNameForRole(
+      isolatedCopy,
+      params.targetService,
+      params.serviceMappings,
+    );
     const evtId = `WH-SIM-${params.transactionId}`;
     const first = markSimulatedRecord(
       {
         transaction_id: params.transactionId,
         event_id: evtId,
-        service_name: params.targetService,
+        service_name: resolvedServiceName,
         event_type: 'PAYMENT_WEBHOOK',
-        status: 'SUCCESS',
+        status: 'DELIVERED',
         timestamp: new Date(baseMs + 5000).toISOString(),
         recordIndex: isolatedCopy.length,
         rawPayload: { transaction_id: params.transactionId, event_id: evtId },
@@ -72,7 +81,8 @@ export const duplicateWebhookScenario: FailureScenarioModule = {
 
     return {
       mutatedRecords: [...isolatedCopy, first, second],
-      mutationSummary: `Inserted duplicate webhook events (${evtId}) for ${params.transactionId}.`,
+      injectionSucceeded: true,
+      mutationSummary: `Inserted duplicate "${resolvedServiceName}" webhook events (${evtId}) for ${params.transactionId}.`,
     };
   },
 };

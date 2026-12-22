@@ -187,6 +187,12 @@ describe('Failure Simulations API, Baseline Immutability & RBAC integration', ()
     expect(simRes.body.runs).toHaveLength(4);
     for (const run of simRes.body.runs) {
       expect(run.detected).toBe(true);
+      expect(run.outcome).toBe('DETECTED');
+      expect(run.injectionSucceeded).toBe(true);
+      expect(run.mutationSummary.length).toBeGreaterThan(0);
+      expect(run.expectedFindings).toBeTruthy();
+      expect(run.actualFindings.matchingNewIssuesCount).toBeGreaterThanOrEqual(1);
+      expect(run.evidenceReferences.length).toBeGreaterThanOrEqual(1);
       expect(run.affectedTransactionId).toBe('TXN-BASE-1');
     }
 
@@ -232,5 +238,182 @@ describe('Failure Simulations API, Baseline Immutability & RBAC integration', ()
         (item: { action: string }) => item.action === 'SIMULATION_RUN_COMPLETED',
       ),
     ).toBe(true);
+  });
+
+  it('persists NOT_DETECTED, INCONCLUSIVE, and INJECTION_FAILED outcomes, honors serviceMappings, and rejects invalid configs', async () => {
+    // Update project with custom serviceMappings
+    const mapPatch = await devAgent.patch(`/api/projects/${projectId}`).send({
+      serviceMappings: {
+        accounting_core: 'ledger',
+        checkout_api: 'payment',
+        fulfillment_svc: 'order',
+      },
+    });
+    expect(mapPatch.status).toBe(200);
+
+    // Upload mapped dataset where TXN-BROKEN already has AMOUNT_MISMATCH and no ledger for TXN-NO-LEDGER
+    const up = await devAgent
+      .post(`/api/projects/${projectId}/datasets`)
+      .field('name', 'Edge Cases Batch')
+      .attach(
+        'files',
+        Buffer.from(
+          JSON.stringify([
+            {
+              transaction_id: 'TXN-BROKEN',
+              event_id: 'CHK-B1',
+              service_name: 'checkout_api',
+              event_type: 'PAYMENT_CAPTURED',
+              status: 'SUCCESS',
+              amount: 5000,
+              currency: 'INR',
+              timestamp: '2026-12-10T10:00:00Z',
+            },
+            {
+              transaction_id: 'TXN-NO-LEDGER',
+              event_id: 'CHK-NL1',
+              service_name: 'checkout_api',
+              event_type: 'PAYMENT_CAPTURED',
+              status: 'SUCCESS',
+              amount: 1000,
+              currency: 'INR',
+              timestamp: '2026-12-10T10:05:00Z',
+            },
+          ]),
+        ),
+        'checkout_api.json',
+      )
+      .attach(
+        'files',
+        Buffer.from(
+          JSON.stringify([
+            {
+              transaction_id: 'TXN-BROKEN',
+              event_id: 'FUL-B1',
+              service_name: 'fulfillment_svc',
+              event_type: 'ORDER_CONFIRMED',
+              status: 'CONFIRMED',
+              timestamp: '2026-12-10T10:00:02Z',
+            },
+            {
+              transaction_id: 'TXN-NO-LEDGER',
+              event_id: 'FUL-NL1',
+              service_name: 'fulfillment_svc',
+              event_type: 'ORDER_CONFIRMED',
+              status: 'CONFIRMED',
+              timestamp: '2026-12-10T10:05:02Z',
+            },
+          ]),
+        ),
+        'fulfillment_svc.json',
+      )
+      .attach(
+        'files',
+        Buffer.from(
+          JSON.stringify([
+            {
+              transaction_id: 'TXN-BROKEN',
+              event_id: 'ACC-B1',
+              service_name: 'accounting_core',
+              event_type: 'LEDGER_CREDIT',
+              status: 'POSTED',
+              amount: 4000,
+              currency: 'INR',
+              timestamp: '2026-12-10T10:00:04Z',
+            },
+          ]),
+        ),
+        'accounting_core.json',
+      );
+    expect(up.status).toBe(201);
+    const edgeDsId = up.body.dataset.id as string;
+
+    const norm = await devAgent
+      .post(`/api/projects/${projectId}/datasets/${edgeDsId}/normalise`)
+      .send({ mapping: {}, defaultCurrency: 'INR' });
+    expect(norm.status).toBe(200);
+
+    // Invalid config: webhook is not supported for MISSING_EVENT
+    const invalidRes = await devAgent
+      .post(`/api/projects/${projectId}/simulations`)
+      .send({
+        datasetId: edgeDsId,
+        scenarios: [
+          {
+            scenarioKey: 'MISSING_EVENT',
+            targetService: 'webhook',
+            transactionId: 'TXN-BROKEN',
+          },
+        ],
+      });
+    expect(invalidRes.status).toBe(400);
+
+    // Run 4 accurate outcome cases across mapped services
+    const edgeSim = await devAgent
+      .post(`/api/projects/${projectId}/simulations`)
+      .send({
+        datasetId: edgeDsId,
+        scenarios: [
+          // 1. Mapped accounting_core removed for TXN-BROKEN -> DETECTED
+          { scenarioKey: 'MISSING_EVENT', transactionId: 'TXN-BROKEN' },
+          // 2. Delay below threshold (15s) -> NOT_DETECTED
+          {
+            scenarioKey: 'DELAYED_EVENT',
+            transactionId: 'TXN-BROKEN',
+            delaySeconds: 15,
+          },
+          // 3. Baseline TXN-BROKEN already has AMOUNT_MISMATCH -> INCONCLUSIVE
+          {
+            scenarioKey: 'AMOUNT_MISMATCH',
+            transactionId: 'TXN-BROKEN',
+            mutatedAmount: 9000,
+          },
+          // 4. TXN-NO-LEDGER has no ledger record to remove -> INJECTION_FAILED
+          { scenarioKey: 'MISSING_EVENT', transactionId: 'TXN-NO-LEDGER' },
+        ],
+      });
+
+    expect(edgeSim.status).toBe(201);
+    expect(edgeSim.body.runs).toHaveLength(4);
+    const [rDetected, rNotDetected, rInconclusive, rInjectionFailed] =
+      edgeSim.body.runs as Array<{
+        outcome: string;
+        detected: boolean;
+        injectionSucceeded: boolean;
+        mutationSummary: string;
+        actualFindings: { preexistingMatchingIssuesCount: number };
+      }>;
+
+    expect(rDetected!.outcome).toBe('DETECTED');
+    expect(rDetected!.detected).toBe(true);
+    expect(rDetected!.injectionSucceeded).toBe(true);
+    expect(rDetected!.mutationSummary).toContain('accounting_core');
+
+    expect(rNotDetected!.outcome).toBe('NOT_DETECTED');
+    expect(rNotDetected!.detected).toBe(false);
+    expect(rNotDetected!.injectionSucceeded).toBe(true);
+
+    expect(rInconclusive!.outcome).toBe('INCONCLUSIVE');
+    expect(rInconclusive!.detected).toBe(false);
+    expect(rInconclusive!.injectionSucceeded).toBe(true);
+    expect(rInconclusive!.actualFindings.preexistingMatchingIssuesCount).toBe(1);
+
+    expect(rInjectionFailed!.outcome).toBe('INJECTION_FAILED');
+    expect(rInjectionFailed!.detected).toBe(false);
+    expect(rInjectionFailed!.injectionSucceeded).toBe(false);
+
+    // Verify previous simulation results were cleared when the new simulation batch ran
+    const afterList = await viewerAgent.get(
+      `/api/projects/${projectId}/simulations`,
+    );
+    expect(afterList.status).toBe(200);
+    expect(afterList.body.runs).toHaveLength(4);
+    const currentIds = new Set(
+      (afterList.body.runs as Array<{ id: string }>).map((r) => r.id),
+    );
+    expect(currentIds.size).toBe(4);
+    for (const run of edgeSim.body.runs as Array<{ id: string }>) {
+      expect(currentIds.has(run.id)).toBe(true);
+    }
   });
 });

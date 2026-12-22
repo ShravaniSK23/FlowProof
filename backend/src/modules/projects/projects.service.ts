@@ -19,6 +19,10 @@ import type {
   ServiceRoleMappings,
   SeverityLevel,
   SimulatedIssueSnapshot,
+  SimulationActualFindings,
+  SimulationEvidenceReference,
+  SimulationExpectedFindings,
+  SimulationOutcome,
   SimulationRunSummary,
   SimulationScenarioKey,
   UserRole,
@@ -563,6 +567,26 @@ export async function exportProjectData(
     expectedBehavior: sim.expectedBehavior,
     observedResult: sim.observedResult,
     detected: sim.detected,
+    outcome:
+      (sim.outcome as SimulationOutcome) ??
+      (sim.detected ? 'DETECTED' : 'NOT_DETECTED'),
+    injectionSucceeded: sim.injectionSucceeded,
+    mutationSummary: sim.mutationSummary ?? '',
+    expectedFindings:
+      sim.expectedFindings &&
+      typeof sim.expectedFindings === 'object' &&
+      !Array.isArray(sim.expectedFindings)
+        ? (sim.expectedFindings as unknown as SimulationExpectedFindings)
+        : null,
+    actualFindings:
+      sim.actualFindings &&
+      typeof sim.actualFindings === 'object' &&
+      !Array.isArray(sim.actualFindings)
+        ? (sim.actualFindings as unknown as SimulationActualFindings)
+        : null,
+    evidenceReferences: Array.isArray(sim.evidenceReferences)
+      ? (sim.evidenceReferences as unknown as SimulationEvidenceReference[])
+      : [],
     status: sim.status as RunStatus,
     totalRecords: sim.totalRecords,
     issuesFound: sim.issuesFound,

@@ -13,8 +13,10 @@ import {
 } from 'lucide-react';
 import {
   hasProjectPermission,
+  SIMULATION_OUTCOME_LABELS,
   type DatasetSummary,
   type ProjectSummary,
+  type SimulationOutcome,
   type SimulationRunSummary,
   type SimulationScenarioDefinition,
   type SimulationScenarioKey,
@@ -129,6 +131,7 @@ export default function ProjectSimulationsPage() {
     if (!project || !selectedDatasetId || selectedKeys.length === 0) return;
 
     setRunning(true);
+    setInspectedRun(null);
     try {
       const delayVal = Number.parseInt(delaySeconds, 10);
       const amountVal = Number.parseFloat(mutatedAmount);
@@ -153,7 +156,7 @@ export default function ProjectSimulationsPage() {
         })),
       });
 
-      setRuns((prev) => [...res.runs, ...prev]);
+      setRuns(res.runs);
       const detectedCount = res.runs.filter((r) => r.detected).length;
       addToast(
         'success',
@@ -428,21 +431,50 @@ export default function ProjectSimulationsPage() {
                       {run.observedResult}
                     </TableCell>
                     <TableCell>
-                      {run.detected ? (
-                        <Badge
-                          icon={<CheckCircle2 size={13} strokeWidth={1.75} />}
-                          className="bg-status-resolved-bg text-status-resolved"
-                        >
-                          Detected
-                        </Badge>
-                      ) : (
-                        <Badge
-                          icon={<OctagonAlert size={13} strokeWidth={1.75} />}
-                          className="bg-status-open-bg text-status-open"
-                        >
-                          Not detected
-                        </Badge>
-                      )}
+                      {(() => {
+                        const outcome: SimulationOutcome =
+                          run.outcome ??
+                          (run.detected ? 'DETECTED' : 'NOT_DETECTED');
+                        const label = SIMULATION_OUTCOME_LABELS[outcome];
+                        if (outcome === 'DETECTED') {
+                          return (
+                            <Badge
+                              icon={<CheckCircle2 size={13} strokeWidth={1.75} />}
+                              className="bg-status-resolved-bg text-status-resolved"
+                            >
+                              {label}
+                            </Badge>
+                          );
+                        }
+                        if (outcome === 'INJECTION_FAILED') {
+                          return (
+                            <Badge
+                              icon={<OctagonAlert size={13} strokeWidth={1.75} />}
+                              className="bg-status-open-bg text-status-open"
+                            >
+                              {label}
+                            </Badge>
+                          );
+                        }
+                        if (outcome === 'INCONCLUSIVE') {
+                          return (
+                            <Badge
+                              icon={<Info size={13} strokeWidth={1.75} />}
+                              className="bg-severity-medium-bg text-severity-medium"
+                            >
+                              {label}
+                            </Badge>
+                          );
+                        }
+                        return (
+                          <Badge
+                            icon={<OctagonAlert size={13} strokeWidth={1.75} />}
+                            className="border border-border bg-bg text-muted"
+                          >
+                            {label}
+                          </Badge>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell className="font-mono text-[12px] text-muted tabular-nums">
                       {new Date(run.createdAt).toLocaleString()}
@@ -477,6 +509,12 @@ export default function ProjectSimulationsPage() {
       >
         {inspectedRun ? (
           <div className="flex flex-col gap-3">
+            {inspectedRun.mutationSummary ? (
+              <div className="rounded-control border border-border bg-bg px-3 py-2 text-[12px] text-muted">
+                <span className="font-semibold text-text">Mutation: </span>
+                {inspectedRun.mutationSummary}
+              </div>
+            ) : null}
             {inspectedRun.simulatedIssues.length === 0 ? (
               <p className="text-[13px] text-muted">
                 No integrity issues were raised on the simulated copy for this

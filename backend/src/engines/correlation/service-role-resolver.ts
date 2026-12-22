@@ -286,6 +286,58 @@ export function resolveRecordLogicalRole(
 }
 
 /**
+ * Resolves what logical role a target service string or role name represents
+ * via explicit project serviceMappings -> canonical role name -> alias lookup.
+ */
+export function resolveExpectedLogicalRole(
+  expectedServiceOrRole: string | null | undefined,
+  serviceMappings?: ServiceRoleMappings,
+): LogicalServiceRole | null {
+  if (!expectedServiceOrRole) return null;
+  return (
+    resolveExplicitMappingForService(expectedServiceOrRole, serviceMappings) ??
+    normalizeLogicalRole(expectedServiceOrRole) ??
+    resolveServiceRoleByAlias(expectedServiceOrRole)
+  );
+}
+
+/**
+ * Finds the concrete dataset service_name representing a logical role or target,
+ * preferring baseline records, then project serviceMappings, then fallback.
+ */
+export function resolvePreferredServiceNameForRole(
+  records: ReadonlyArray<Pick<NormalisedTransactionRecord, 'service_name' | 'event_type'>>,
+  targetServiceOrRole: string,
+  serviceMappings?: ServiceRoleMappings,
+): string {
+  const exactRecord = records.find((r) =>
+    matchesServiceName(r.service_name, targetServiceOrRole),
+  );
+  if (exactRecord) return exactRecord.service_name;
+
+  const targetRole = resolveExpectedLogicalRole(
+    targetServiceOrRole,
+    serviceMappings,
+  );
+  if (targetRole) {
+    const roleRecord = records.find(
+      (r) => resolveRecordLogicalRole(r, serviceMappings) === targetRole,
+    );
+    if (roleRecord) return roleRecord.service_name;
+
+    if (serviceMappings) {
+      for (const [mappedService, mappedRole] of Object.entries(serviceMappings)) {
+        if (normalizeLogicalRole(mappedRole) === targetRole) {
+          return mappedService;
+        }
+      }
+    }
+  }
+
+  return targetServiceOrRole;
+}
+
+/**
  * Matches a record against an expected service name or logical workflow role
  * using the central resolution hierarchy.
  */
@@ -296,10 +348,10 @@ export function matchesExpectedServiceOrRole(
 ): boolean {
   if (!expectedServiceOrRole) return false;
 
-  const expectedRole =
-    resolveExplicitMappingForService(expectedServiceOrRole, serviceMappings) ??
-    normalizeLogicalRole(expectedServiceOrRole) ??
-    resolveServiceRoleByAlias(expectedServiceOrRole);
+  const expectedRole = resolveExpectedLogicalRole(
+    expectedServiceOrRole,
+    serviceMappings,
+  );
 
   const explicitRecordRole = resolveExplicitMappingForService(
     record.service_name,

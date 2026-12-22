@@ -1,4 +1,8 @@
 import {
+  isRefundEvent,
+  resolvePreferredServiceNameForRole,
+} from '../../correlation/service-role-resolver';
+import {
   findAnchorTimestamp,
   findTargetRecords,
   markSimulatedRecord,
@@ -12,6 +16,7 @@ export const duplicateTransactionRequestScenario: FailureScenarioModule = {
     description:
       'Simulates a transaction request submitted repeatedly, resulting in duplicate downstream ledger credit.',
     defaultTargetService: 'ledger',
+    supportedTargetRoles: ['ledger', 'payment'],
     expectedCategories: ['DUPLICATE_LEDGER_ENTRY'],
     defaultExpectedBehavior:
       'Integrity engine detects duplicate ledger credit caused by repeated transaction submission.',
@@ -21,12 +26,14 @@ export const duplicateTransactionRequestScenario: FailureScenarioModule = {
       isolatedCopy,
       params.transactionId,
       params.targetService,
-    );
+      params.serviceMappings,
+    ).filter((r) => !isRefundEvent(r));
     const paymentMatches = findTargetRecords(
       isolatedCopy,
       params.transactionId,
       'payment',
-    );
+      params.serviceMappings,
+    ).filter((r) => !isRefundEvent(r));
 
     const additions = [];
     if (paymentMatches.length > 0) {
@@ -65,15 +72,20 @@ export const duplicateTransactionRequestScenario: FailureScenarioModule = {
       const baseMs = findAnchorTimestamp(isolatedCopy, params.transactionId);
       const amt = paymentMatches[0]?.amount ?? 1000;
       const ccy = paymentMatches[0]?.currency ?? 'INR';
+      const resolvedLedgerService = resolvePreferredServiceNameForRole(
+        isolatedCopy,
+        params.targetService,
+        params.serviceMappings,
+      );
       for (let i = 0; i < 2; i += 1) {
         additions.push(
           markSimulatedRecord(
             {
               transaction_id: params.transactionId,
               event_id: `LDG-SIM-${params.transactionId}-${i + 1}`,
-              service_name: params.targetService,
+              service_name: resolvedLedgerService,
               event_type: 'LEDGER_CREDIT',
-              status: 'SUCCESS',
+              status: 'POSTED',
               amount: amt,
               currency: ccy,
               timestamp: new Date(baseMs + (i + 1) * 2000).toISOString(),
@@ -89,7 +101,8 @@ export const duplicateTransactionRequestScenario: FailureScenarioModule = {
 
     return {
       mutatedRecords: [...isolatedCopy, ...additions],
-      mutationSummary: `Simulated repeated transaction request and duplicate ${params.targetService} credit for ${params.transactionId}.`,
+      injectionSucceeded: true,
+      mutationSummary: `Simulated repeated transaction request and duplicate "${params.targetService}" credit (+${additions.length} record(s)) for ${params.transactionId}.`,
     };
   },
 };

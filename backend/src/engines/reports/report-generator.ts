@@ -80,6 +80,18 @@ export function generateCsvReport(preview: ReportPreviewResponse): Buffer {
         .join(','),
     );
     lines.push(
+      ['Simulation Outcome', preview.run.outcome ?? (preview.run.detected ? 'DETECTED' : 'NOT_DETECTED')]
+        .map(sanitizeCsvCell)
+        .join(','),
+    );
+    if (preview.run.mutationSummary) {
+      lines.push(
+        ['Mutation Summary', preview.run.mutationSummary]
+          .map(sanitizeCsvCell)
+          .join(','),
+      );
+    }
+    lines.push(
       ['Failure Detected', preview.run.detected ? 'YES' : 'NO']
         .map(sanitizeCsvCell)
         .join(','),
@@ -344,12 +356,22 @@ export function generatePdfReport(preview: ReportPreviewResponse): Buffer {
     ensureSpace(44);
     drawText('Simulation Context', marginX, currentPage.y, 'F2', 12);
     currentPage.y -= 16;
+    const outcomeText =
+      preview.run.outcome?.replace(/_/g, ' ') ??
+      (preview.run.detected ? 'DETECTED' : 'NOT DETECTED');
     drawWrapped(
       `Scenario: ${preview.run.scenarioName ?? 'N/A'} | Target TXN: ${
         preview.run.affectedTransactionId ?? 'N/A'
-      } | Outcome: ${preview.run.detected ? 'DETECTED' : 'NOT DETECTED'}`,
+      } | Outcome: ${outcomeText}`,
       { font: 'F3', size: 9, maxChars: 92 },
     );
+    if (preview.run.mutationSummary) {
+      drawWrapped(`Mutation: ${preview.run.mutationSummary}`, {
+        font: 'F1',
+        size: 9,
+        maxChars: 90,
+      });
+    }
     currentPage.y -= 6;
   }
 

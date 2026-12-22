@@ -1,19 +1,26 @@
 import type {
   NormalisedTransactionRecord,
+  ServiceRoleMappings,
   SimulationScenarioDefinition,
   SimulationScenarioKey,
 } from '@flowproof/shared';
-import { matchesServiceName } from '../../integrity/rule-evaluator';
+import {
+  matchesExpectedServiceOrRole,
+  matchesServiceName,
+} from '../../correlation/service-role-resolver';
 
 export interface ScenarioApplyParams {
   transactionId: string;
   targetService: string;
+  serviceMappings?: ServiceRoleMappings;
   delaySeconds?: number;
   mutatedAmount?: number;
 }
 
 export interface ScenarioApplyResult {
   mutatedRecords: NormalisedTransactionRecord[];
+  injectionSucceeded: boolean;
+  failureReason?: string;
   mutationSummary: string;
 }
 
@@ -41,15 +48,25 @@ export function markSimulatedRecord(
   };
 }
 
+/**
+ * Finds records on a transaction matching targetService, checking exact/decorator
+ * match first and then central role resolution (project serviceMappings -> event_type -> aliases).
+ */
 export function findTargetRecords(
   records: NormalisedTransactionRecord[],
   transactionId: string,
   targetService: string,
+  serviceMappings?: ServiceRoleMappings,
 ): NormalisedTransactionRecord[] {
-  return records.filter(
-    (r) =>
-      r.transaction_id === transactionId &&
-      matchesServiceName(r.service_name, targetService),
+  const txnRecs = records.filter((r) => r.transaction_id === transactionId);
+  const directMatches = txnRecs.filter((r) =>
+    matchesServiceName(r.service_name, targetService),
+  );
+  if (directMatches.length > 0) {
+    return directMatches;
+  }
+  return txnRecs.filter((r) =>
+    matchesExpectedServiceOrRole(r, targetService, serviceMappings),
   );
 }
 

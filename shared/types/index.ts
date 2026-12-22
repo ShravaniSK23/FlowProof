@@ -354,11 +354,71 @@ export type SimulationScenarioKey =
   | 'CONCURRENT_REQUESTS'
   | 'OUT_OF_ORDER_EVENTS';
 
+export type SimulationOutcome =
+  | 'DETECTED'
+  | 'NOT_DETECTED'
+  | 'INCONCLUSIVE'
+  | 'INJECTION_FAILED';
+
+export interface SimulationEvidenceReference {
+  transactionRecordId: string | null;
+  eventId: string | null;
+  serviceName: string;
+  eventType: string;
+  status: string;
+  timestamp: string;
+  violatingFields: string[];
+  ruleKey: string;
+  category: IssueCategory;
+  simulated: boolean;
+  simulationNote?: string;
+}
+
+export interface SimulationExpectedFindings {
+  targetService: string;
+  expectedCategories: IssueCategory[];
+  expectedRuleKeys: string[];
+  expectedBehavior: string;
+}
+
+export interface SimulationActualIssueComparison {
+  fingerprint: string;
+  ruleKey: string;
+  category: IssueCategory;
+  severity: SeverityLevel;
+  title: string;
+  actualBehavior: string;
+  affectedServices: string[];
+  origin: 'NEW_IN_SIMULATION' | 'PREEXISTING_IN_BASELINE';
+  matchesExpected: boolean;
+  evidenceReferences: SimulationEvidenceReference[];
+}
+
+export interface SimulationRuleEvaluationSummary {
+  ruleKey: string;
+  ruleName: string;
+  baselineOutcome: 'PASS' | 'FAIL' | 'INCONCLUSIVE';
+  simulatedOutcome: 'PASS' | 'FAIL' | 'INCONCLUSIVE';
+}
+
+export interface SimulationActualFindings {
+  baselineIssueFingerprints: string[];
+  baselineIssuesCount: number;
+  simulatedIssuesCount: number;
+  newlyIntroducedIssuesCount: number;
+  matchingNewIssuesCount: number;
+  preexistingMatchingIssuesCount: number;
+  outcomeReason: string;
+  ruleEvaluations: SimulationRuleEvaluationSummary[];
+  issues: SimulationActualIssueComparison[];
+}
+
 export interface SimulationScenarioDefinition {
   key: SimulationScenarioKey;
   name: string;
   description: string;
   defaultTargetService: string;
+  supportedTargetRoles: LogicalServiceRole[];
   expectedCategories: IssueCategory[];
   defaultExpectedBehavior: string;
   supportsDelaySeconds?: boolean;
@@ -367,6 +427,7 @@ export interface SimulationScenarioDefinition {
 
 export interface SimulatedIssueSnapshot {
   ruleKey: string;
+  fingerprint?: string;
   transactionId: string;
   affectedServices: string[];
   category: IssueCategory;
@@ -376,6 +437,9 @@ export interface SimulatedIssueSnapshot {
   expectedBehavior: string;
   actualBehavior: string;
   evidenceCount: number;
+  origin?: 'NEW_IN_SIMULATION' | 'PREEXISTING_IN_BASELINE';
+  matchesExpected?: boolean;
+  evidenceReferences?: SimulationEvidenceReference[];
 }
 
 export interface SimulationRunSummary {
@@ -390,6 +454,12 @@ export interface SimulationRunSummary {
   expectedBehavior: string;
   observedResult: string;
   detected: boolean;
+  outcome: SimulationOutcome;
+  injectionSucceeded: boolean;
+  mutationSummary: string;
+  expectedFindings: SimulationExpectedFindings | null;
+  actualFindings: SimulationActualFindings | null;
+  evidenceReferences: SimulationEvidenceReference[];
   status: RunStatus;
   totalRecords: number;
   issuesFound: number;
@@ -515,6 +585,8 @@ export interface ReportRunSummary {
   scenarioName?: string;
   affectedTransactionId?: string;
   detected?: boolean;
+  outcome?: SimulationOutcome;
+  mutationSummary?: string;
 }
 
 export interface ReportIssueEntry {

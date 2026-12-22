@@ -2,6 +2,10 @@ import type {
   NormalisedTransactionRecord,
   RunStatus,
   SimulatedIssueSnapshot,
+  SimulationActualFindings,
+  SimulationEvidenceReference,
+  SimulationExpectedFindings,
+  SimulationOutcome,
   SimulationRunSummary,
   SimulationScenarioDefinition,
   SimulationScenarioKey,
@@ -20,6 +24,10 @@ import {
 } from '../../middleware/error-handler';
 import { listProjectRules } from '../rules/rules.service';
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 function mapSimulationRun(row: {
   id: string;
   projectId: string;
@@ -31,6 +39,12 @@ function mapSimulationRun(row: {
   expectedBehavior: string;
   observedResult: string;
   detected: boolean;
+  outcome: string;
+  injectionSucceeded: boolean;
+  mutationSummary: string;
+  expectedFindings: unknown;
+  actualFindings: unknown;
+  evidenceReferences: unknown;
   status: string;
   totalRecords: number;
   issuesFound: number;
@@ -45,16 +59,23 @@ function mapSimulationRun(row: {
     ...(row.dataset ? { datasetName: row.dataset.name } : {}),
     scenarioKey: row.scenarioKey as SimulationScenarioKey,
     scenarioName: row.scenarioName,
-    parameters:
-      row.parameters &&
-      typeof row.parameters === 'object' &&
-      !Array.isArray(row.parameters)
-        ? (row.parameters as Record<string, unknown>)
-        : {},
+    parameters: isPlainObject(row.parameters) ? row.parameters : {},
     affectedTransactionId: row.affectedTransactionId,
     expectedBehavior: row.expectedBehavior,
     observedResult: row.observedResult,
     detected: row.detected,
+    outcome: (row.outcome as SimulationOutcome) ?? (row.detected ? 'DETECTED' : 'NOT_DETECTED'),
+    injectionSucceeded: row.injectionSucceeded,
+    mutationSummary: row.mutationSummary ?? '',
+    expectedFindings: isPlainObject(row.expectedFindings)
+      ? (row.expectedFindings as unknown as SimulationExpectedFindings)
+      : null,
+    actualFindings: isPlainObject(row.actualFindings)
+      ? (row.actualFindings as unknown as SimulationActualFindings)
+      : null,
+    evidenceReferences: Array.isArray(row.evidenceReferences)
+      ? (row.evidenceReferences as unknown as SimulationEvidenceReference[])
+      : [],
     status: row.status as RunStatus,
     totalRecords: row.totalRecords,
     issuesFound: row.issuesFound,
@@ -145,6 +166,7 @@ export async function runFailureSimulations(input: {
         datasetId: input.datasetId,
         baselineRecords,
         rules: enabledRules,
+        allRules: rules,
         scenario,
         serviceMappings,
       });
@@ -156,6 +178,10 @@ export async function runFailureSimulations(input: {
   });
 
   const savedRuns = await prisma.$transaction(async (tx) => {
+    const cleared = await tx.simulationRun.deleteMany({
+      where: { projectId: input.projectId },
+    });
+
     const createdRows = [];
     for (const sim of executed) {
       const row = await tx.simulationRun.create({
@@ -170,6 +196,15 @@ export async function runFailureSimulations(input: {
           expectedBehavior: sim.expectedBehavior,
           observedResult: sim.observedResult,
           detected: sim.detected,
+          outcome: sim.outcome,
+          injectionSucceeded: sim.injectionSucceeded,
+          mutationSummary: sim.mutationSummary,
+          expectedFindings:
+            sim.expectedFindings as unknown as Prisma.InputJsonValue,
+          actualFindings:
+            sim.actualFindings as unknown as Prisma.InputJsonValue,
+          evidenceReferences:
+            sim.evidenceReferences as unknown as Prisma.InputJsonValue,
           status: 'COMPLETED',
           totalRecords: sim.totalRecords,
           issuesFound: sim.issuesFound,
@@ -194,9 +229,13 @@ export async function runFailureSimulations(input: {
         targetId: createdRows[0]?.id ?? null,
         metadata: {
           datasetId: input.datasetId,
+          clearedPreviousRunsCount: cleared.count,
           scenariosRun: executed.map((e) => ({
             scenarioKey: e.scenarioKey,
             detected: e.detected,
+            outcome: e.outcome,
+            injectionSucceeded: e.injectionSucceeded,
+            mutationSummary: e.mutationSummary,
             affectedTransactionId: e.affectedTransactionId,
           })),
         },

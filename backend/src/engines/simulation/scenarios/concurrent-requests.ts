@@ -1,4 +1,8 @@
 import {
+  isRefundEvent,
+  resolvePreferredServiceNameForRole,
+} from '../../correlation/service-role-resolver';
+import {
   findAnchorTimestamp,
   findTargetRecords,
   markSimulatedRecord,
@@ -12,6 +16,7 @@ export const concurrentRequestsScenario: FailureScenarioModule = {
     description:
       'Simulates concurrent overlapping requests creating two near-simultaneous credit records for one transaction.',
     defaultTargetService: 'ledger',
+    supportedTargetRoles: ['ledger'],
     expectedCategories: ['DUPLICATE_LEDGER_ENTRY'],
     defaultExpectedBehavior:
       'Integrity engine detects duplicate concurrent processing entries for the transaction.',
@@ -21,7 +26,8 @@ export const concurrentRequestsScenario: FailureScenarioModule = {
       isolatedCopy,
       params.transactionId,
       params.targetService,
-    );
+      params.serviceMappings,
+    ).filter((r) => !isRefundEvent(r));
 
     if (existing.length > 0) {
       const source = existing[0]!;
@@ -38,23 +44,38 @@ export const concurrentRequestsScenario: FailureScenarioModule = {
       );
       return {
         mutatedRecords: [...isolatedCopy, concurrent],
-        mutationSummary: `Added concurrent "${params.targetService}" record (+15ms) for ${params.transactionId}.`,
+        injectionSucceeded: true,
+        mutationSummary: `Added concurrent "${source.service_name}" record (+15ms) for ${params.transactionId}.`,
       };
     }
 
     const baseMs = findAnchorTimestamp(isolatedCopy, params.transactionId);
+    const paymentMatches = findTargetRecords(
+      isolatedCopy,
+      params.transactionId,
+      'payment',
+      params.serviceMappings,
+    ).filter((r) => !isRefundEvent(r));
+    const amt = paymentMatches[0]?.amount ?? 1000;
+    const ccy = paymentMatches[0]?.currency ?? 'INR';
+    const resolvedLedgerService = resolvePreferredServiceNameForRole(
+      isolatedCopy,
+      params.targetService,
+      params.serviceMappings,
+    );
+
     const r1 = markSimulatedRecord(
       {
         transaction_id: params.transactionId,
         event_id: `CONC-${params.transactionId}-1`,
-        service_name: params.targetService,
+        service_name: resolvedLedgerService,
         event_type: 'LEDGER_CREDIT',
-        status: 'SUCCESS',
-        amount: 1000,
-        currency: 'INR',
+        status: 'POSTED',
+        amount: amt,
+        currency: ccy,
         timestamp: new Date(baseMs + 1000).toISOString(),
         recordIndex: isolatedCopy.length,
-        rawPayload: { transaction_id: params.transactionId },
+        rawPayload: { transaction_id: params.transactionId, amount: amt },
       },
       'CONCURRENT_REQUESTS',
       'Concurrent request #1',
@@ -72,7 +93,8 @@ export const concurrentRequestsScenario: FailureScenarioModule = {
 
     return {
       mutatedRecords: [...isolatedCopy, r1, r2],
-      mutationSummary: `Inserted two concurrent "${params.targetService}" records (+15ms apart) for ${params.transactionId}.`,
+      injectionSucceeded: true,
+      mutationSummary: `Inserted two concurrent "${resolvedLedgerService}" records (+15ms apart) for ${params.transactionId}.`,
     };
   },
 };
