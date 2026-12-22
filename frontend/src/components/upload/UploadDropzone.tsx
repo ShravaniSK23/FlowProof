@@ -9,6 +9,7 @@ export interface UploadDropzoneProps {
   files: File[];
   onFilesChange: (files: File[]) => void;
   disabled?: boolean;
+  zipOnly?: boolean;
 }
 
 export function formatBytes(bytes: number): string {
@@ -21,6 +22,7 @@ export function UploadDropzone({
   files,
   onFilesChange,
   disabled = false,
+  zipOnly = false,
 }: UploadDropzoneProps) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -63,21 +65,36 @@ export function UploadDropzone({
           <UploadCloud size={22} strokeWidth={1.75} aria-hidden="true" />
         </div>
         <p className="text-[14px] font-medium text-text">
-          Drag and drop a ZIP archive or JSON dataset files
+          {zipOnly
+            ? 'Drag and drop a complete ZIP dataset snapshot'
+            : 'Drag and drop a ZIP archive or JSON dataset files'}
         </p>
         <p className="mt-1 text-[13px] text-muted">
-          Supports a single <span className="font-mono">.zip</span> bundle (up to
-          25 MB) or one or more <span className="font-mono">.json</span> files.
+          {zipOnly ? (
+            <>
+              Supports a single <span className="font-mono">.zip</span> snapshot
+              archive (up to 25 MB).
+            </>
+          ) : (
+            <>
+              Supports a single <span className="font-mono">.zip</span> bundle (up to
+              25 MB) or one or more <span className="font-mono">.json</span> files.
+            </>
+          )}
         </p>
         <input
           ref={inputRef}
           type="file"
-          multiple
-          accept=".zip,.json,application/zip,application/json"
+          multiple={!zipOnly}
+          accept={
+            zipOnly
+              ? '.zip,application/zip'
+              : '.zip,.json,application/zip,application/json'
+          }
           className="sr-only"
           onChange={(e) => handleSelected(e.target.files)}
           disabled={disabled}
-          aria-label="Choose ZIP or JSON files"
+          aria-label={zipOnly ? 'Choose ZIP archive' : 'Choose ZIP or JSON files'}
         />
         <Button
           variant="secondary"

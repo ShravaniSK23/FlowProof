@@ -43,7 +43,7 @@ function mapEvidence(row: {
   };
 }
 
-function mapIssue(row: {
+export function mapIssueSummary(row: {
   id: string;
   issueCode: string;
   projectId: string;
@@ -91,7 +91,7 @@ function mapIssue(row: {
   };
 }
 
-function mapRun(row: {
+export function mapAnalysisRunSummary(row: {
   id: string;
   projectId: string;
   datasetId: string;
@@ -105,7 +105,7 @@ function mapRun(row: {
   issuesFound: number;
   createdAt: Date;
   dataset?: { name: string };
-  issues?: Array<Parameters<typeof mapIssue>[0]>;
+  issues?: Array<Parameters<typeof mapIssueSummary>[0]>;
 }): AnalysisRunSummary {
   return {
     id: row.id,
@@ -121,7 +121,7 @@ function mapRun(row: {
     inconclusiveChecks: row.inconclusiveChecks,
     issuesFound: row.issuesFound,
     createdAt: row.createdAt.toISOString(),
-    ...(row.issues ? { issues: row.issues.map(mapIssue) } : {}),
+    ...(row.issues ? { issues: row.issues.map(mapIssueSummary) } : {}),
   };
 }
 
@@ -209,12 +209,34 @@ export async function runIntegrityAnalysis(input: {
   );
 
   const persisted = await prisma.$transaction(async (tx) => {
-    const existingIssueCount = await tx.issue.count({
+    const existingCodes = await tx.issue.findMany({
       where: { projectId: input.projectId },
+      select: { issueCode: true },
+    });
+    let maxIssueSeq = existingCodes.length;
+    for (const row of existingCodes) {
+      const m = /^ISS-(\d+)$/.exec(row.issueCode);
+      if (m) {
+        const num = Number.parseInt(m[1]!, 10);
+        if (Number.isFinite(num) && num > maxIssueSeq) {
+          maxIssueSeq = num;
+        }
+      }
+    }
+
+    const linkedVersion = await tx.projectVersion.findUnique({
+      where: { datasetId: input.datasetId },
+      select: { id: true, versionNumber: true },
     });
 
+    // Versioned datasets are analysed independently without mutating previous versions' issues.
     const priorIssues = await tx.issue.findMany({
-      where: { projectId: input.projectId },
+      where: linkedVersion
+        ? {
+            projectId: input.projectId,
+            analysisRun: { datasetId: input.datasetId },
+          }
+        : { projectId: input.projectId },
       orderBy: { detectedAt: 'asc' },
     });
 
@@ -279,11 +301,11 @@ export async function runIntegrityAnalysis(input: {
     }
 
     const reopenedIssues: Array<{ id: string; issueCode: string }> = [];
-    const createdIssues: Array<Parameters<typeof mapIssue>[0]> = [];
+    const createdIssues: Array<Parameters<typeof mapIssueSummary>[0]> = [];
 
     for (let idx = 0; idx < engineResult.issues.length; idx += 1) {
       const detected = engineResult.issues[idx]!;
-      const issueSeq = existingIssueCount + idx + 1;
+      const issueSeq = maxIssueSeq + idx + 1;
       const issueCode = `ISS-${String(issueSeq).padStart(4, '0')}`;
 
       const priorStatus = priorStatusByFingerprint.get(detected.fingerprint);
@@ -350,6 +372,13 @@ export async function runIntegrityAnalysis(input: {
       });
     }
 
+    if (linkedVersion) {
+      await tx.projectVersion.update({
+        where: { id: linkedVersion.id },
+        data: { analysisRunId: run.id },
+      });
+    }
+
     await tx.auditEvent.create({
       data: {
         projectId: input.projectId,
@@ -359,6 +388,12 @@ export async function runIntegrityAnalysis(input: {
         targetId: run.id,
         metadata: {
           datasetId: input.datasetId,
+          ...(linkedVersion
+            ? {
+                projectVersionId: linkedVersion.id,
+                versionNumber: linkedVersion.versionNumber,
+              }
+            : {}),
           totalTransactions: run.totalTransactions,
           checksPerformed: run.checksPerformed,
           issuesFound: run.issuesFound,
@@ -376,7 +411,7 @@ export async function runIntegrityAnalysis(input: {
     };
   });
 
-  const summary = mapRun({
+  const summary = mapAnalysisRunSummary({
     ...persisted.run,
     issues: persisted.createdIssues,
   });
@@ -401,7 +436,7 @@ export async function listAnalysisRuns(
     orderBy: { createdAt: 'desc' },
   });
 
-  return runs.map((r) => mapRun(r));
+  return runs.map((r) => mapAnalysisRunSummary(r));
 }
 
 export async function getAnalysisRunById(
@@ -423,7 +458,7 @@ export async function getAnalysisRunById(
     throw new NotFoundError('Analysis run not found.');
   }
 
-  return mapRun(run);
+  return mapAnalysisRunSummary(run);
 }
 
 export async function getProjectOverviewStats(
@@ -477,6 +512,6 @@ export async function getProjectOverviewStats(
       label: ISSUE_CATEGORY_LABELS[cat],
       count: categoryCounts.get(cat) ?? 0,
     })).filter((entry) => entry.count > 0),
-    recentRuns: recentRuns.map((r) => mapRun(r)),
+    recentRuns: recentRuns.map((r) => mapAnalysisRunSummary(r)),
   };
 }

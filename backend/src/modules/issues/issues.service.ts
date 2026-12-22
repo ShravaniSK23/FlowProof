@@ -23,6 +23,7 @@ export interface ListIssuesFilter {
   status?: IssueStatus;
   category?: IssueCategory;
   analysisRunId?: string;
+  datasetId?: string;
   transactionId?: string;
   page: number;
   limit: number;
@@ -100,6 +101,9 @@ export async function listProjectIssues(
     ...(filter.status ? { status: filter.status } : {}),
     ...(filter.category ? { category: filter.category } : {}),
     ...(filter.analysisRunId ? { analysisRunId: filter.analysisRunId } : {}),
+    ...(filter.datasetId
+      ? { analysisRun: { datasetId: filter.datasetId } }
+      : {}),
     ...(filter.transactionId
       ? { transactionId: { contains: filter.transactionId, mode: 'insensitive' } }
       : {}),

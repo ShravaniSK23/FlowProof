@@ -16,6 +16,7 @@ import { rulesRouter } from './modules/rules/rules.routes';
 import { simulationsRouter } from './modules/simulations/simulations.routes';
 import { transactionsRouter } from './modules/transactions/transactions.routes';
 import { usersRouter } from './modules/users/users.routes';
+import { versionsRouter } from './modules/versions/versions.routes';
 
 export interface CreateAppOptions {
   corsOrigin?: string;
@@ -64,6 +65,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/projects/:projectId/transactions', transactionsRouter);
   app.use('/api/projects/:projectId/issues', issuesRouter);
   app.use('/api/projects/:projectId/reports', reportsRouter);
+  app.use('/api/projects/:projectId/versions', versionsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -20,6 +20,8 @@ import type {
   ProjectMember,
   ProjectOverviewStats,
   ProjectSummary,
+  ProjectVersionDetail,
+  ProjectVersionSummary,
   ReportFormat,
   ReportPreviewResponse,
   ReportRunSummary,
@@ -33,6 +35,7 @@ import type {
   SimulationScenarioKey,
   TransactionTimelineResponse,
   UserRole,
+  VersionComparisonResponse,
 } from '@flowproof/shared';
 
 const DEFAULT_API_URL = 'http://localhost:4000/api';
@@ -431,6 +434,7 @@ export const issuesApi = {
       status?: IssueStatus;
       category?: IssueCategory;
       analysisRunId?: string;
+      datasetId?: string;
       transactionId?: string;
       page?: number;
       limit?: number;
@@ -441,6 +445,7 @@ export const issuesApi = {
     if (params?.status) query.set('status', params.status);
     if (params?.category) query.set('category', params.category);
     if (params?.analysisRunId) query.set('analysisRunId', params.analysisRunId);
+    if (params?.datasetId) query.set('datasetId', params.datasetId);
     if (params?.transactionId) query.set('transactionId', params.transactionId);
     if (params?.page) query.set('page', String(params.page));
     if (params?.limit) query.set('limit', String(params.limit));
@@ -653,6 +658,92 @@ export const simulationsApi = {
         method: 'POST',
         body: JSON.stringify(input),
       },
+    );
+  },
+};
+
+export interface CreateProjectVersionInput {
+  file: File;
+  versionNumber: string;
+  releaseTitle?: string;
+  releaseNotes?: string;
+  releaseTag?: string;
+  releaseDetails?: Record<string, unknown>;
+  parentVersionId?: string;
+  datasetName?: string;
+  allowUnmappedFields?: boolean;
+}
+
+export const versionsApi = {
+  list(projectId: string) {
+    return apiRequest<{ versions: ProjectVersionSummary[] }>(
+      `/projects/${projectId}/versions`,
+      { method: 'GET' },
+    );
+  },
+  get(projectId: string, versionId: string) {
+    return apiRequest<{ version: ProjectVersionDetail }>(
+      `/projects/${projectId}/versions/${versionId}`,
+      { method: 'GET' },
+    );
+  },
+  create(projectId: string, input: CreateProjectVersionInput) {
+    const formData = new FormData();
+    formData.append('files', input.file);
+    formData.append('versionNumber', input.versionNumber);
+    if (input.releaseTitle) formData.append('releaseTitle', input.releaseTitle);
+    if (input.releaseNotes) formData.append('releaseNotes', input.releaseNotes);
+    if (input.releaseTag) formData.append('releaseTag', input.releaseTag);
+    if (input.releaseDetails) {
+      formData.append('releaseDetails', JSON.stringify(input.releaseDetails));
+    }
+    if (input.parentVersionId) {
+      formData.append('parentVersionId', input.parentVersionId);
+    }
+    if (input.datasetName) formData.append('datasetName', input.datasetName);
+    if (input.allowUnmappedFields) {
+      formData.append('allowUnmappedFields', 'true');
+    }
+
+    return apiRequest<{ version: ProjectVersionSummary }>(
+      `/projects/${projectId}/versions`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
+  },
+  analyze(
+    projectId: string,
+    versionId: string,
+    input?: { ruleIds?: string[] },
+  ) {
+    return apiRequest<{
+      version: ProjectVersionDetail;
+      run: AnalysisRunSummary;
+    }>(`/projects/${projectId}/versions/${versionId}/analyze`, {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    });
+  },
+  compare(
+    projectId: string,
+    params: {
+      baseVersionId: string;
+      targetVersionId: string;
+      baseRunId?: string;
+      targetRunId?: string;
+    },
+  ) {
+    const query = new URLSearchParams({
+      baseVersionId: params.baseVersionId,
+      targetVersionId: params.targetVersionId,
+    });
+    if (params.baseRunId) query.set('baseRunId', params.baseRunId);
+    if (params.targetRunId) query.set('targetRunId', params.targetRunId);
+    return apiRequest<VersionComparisonResponse>(
+      `/projects/${projectId}/versions/compare?${query.toString()}`,
+      { method: 'GET' },
     );
   },
 };

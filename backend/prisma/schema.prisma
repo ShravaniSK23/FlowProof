@@ -89,6 +89,7 @@ model User {
   simulationRuns     SimulationRun[]     @relation("SimulationTrigger")
   investigationNotes InvestigationNote[] @relation("NoteAuthor")
   auditEvents        AuditEvent[]        @relation("AuditActor")
+  createdVersions    ProjectVersion[]    @relation("VersionCreator")
 
   @@map("users")
 }
@@ -119,6 +120,7 @@ model Project {
   investigationNotes InvestigationNote[]
   evidence           Evidence[]
   auditEvents        AuditEvent[]
+  versions           ProjectVersion[]
 
   @@index([createdById])
   @@map("projects")
@@ -182,6 +184,7 @@ model Dataset {
   transactionRecords TransactionRecord[]
   analysisRuns       AnalysisRun[]
   simulationRuns     SimulationRun[]
+  projectVersion     ProjectVersion?
 
   @@index([projectId, createdAt])
   @@index([uploadedById])
@@ -289,10 +292,11 @@ model AnalysisRun {
   errorMessage       String?   @map("error_message")
   createdAt          DateTime  @default(now()) @map("created_at")
 
-  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  dataset     Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
-  triggeredBy User?   @relation("AnalysisTrigger", fields: [triggeredById], references: [id], onDelete: SetNull)
-  issues      Issue[]
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dataset         Dataset          @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  triggeredBy     User?            @relation("AnalysisTrigger", fields: [triggeredById], references: [id], onDelete: SetNull)
+  issues          Issue[]
+  projectVersions ProjectVersion[] @relation("VersionPrimaryAnalysisRun")
 
   @@index([projectId, createdAt])
   @@index([datasetId])
@@ -397,4 +401,33 @@ model InvestigationNote {
   @@index([issueId, createdAt])
   @@index([projectId])
   @@map("investigation_notes")
+}
+
+model ProjectVersion {
+  id              String   @id @default(uuid())
+  projectId       String   @map("project_id")
+  versionNumber   String   @map("version_number")
+  releaseTitle    String?  @map("release_title")
+  releaseNotes    String?  @map("release_notes")
+  releaseTag      String?  @map("release_tag")
+  releaseDetails  Json?    @map("release_details")
+  datasetId       String   @unique @map("dataset_id")
+  analysisRunId   String?  @map("analysis_run_id")
+  parentVersionId String?  @map("parent_version_id")
+  createdById     String?  @map("created_by_id")
+  configSnapshot  Json?    @map("config_snapshot")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  project       Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dataset       Dataset          @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  analysisRun   AnalysisRun?     @relation("VersionPrimaryAnalysisRun", fields: [analysisRunId], references: [id], onDelete: SetNull)
+  parentVersion ProjectVersion?  @relation("VersionLineage", fields: [parentVersionId], references: [id], onDelete: SetNull)
+  childVersions ProjectVersion[] @relation("VersionLineage")
+  createdBy     User?            @relation("VersionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([projectId, versionNumber])
+  @@index([projectId, createdAt])
+  @@index([analysisRunId])
+  @@map("project_versions")
 }

@@ -36,6 +36,7 @@ issuesRouter.get(
         status: query.status,
         category: query.category,
         analysisRunId: query.analysisRunId,
+        datasetId: query.datasetId,
         transactionId: query.transactionId,
         page: query.page,
         limit: query.limit,

@@ -47,6 +47,7 @@ export interface ProcessDatasetUploadInput {
   stagedFiles: Array<{ originalname: string; path: string; size: number }>;
   datasetName?: string;
   allowUnmappedFields?: boolean;
+  parentFieldMappingConfig?: DatasetFieldMapping;
 }
 
 function sanitizeDisplayFilename(rawName: string): string {
@@ -81,7 +82,7 @@ function mapSourceFile(row: {
   };
 }
 
-function mapDataset(row: {
+export function mapDatasetSummary(row: {
   id: string;
   projectId: string;
   name: string;
@@ -273,6 +274,9 @@ export async function processAndCreateDataset(
           : `JSON Upload (${jsonEntries.length} file${jsonEntries.length === 1 ? '' : 's'})`);
 
     try {
+      const hasEmbeddedMappingFile = validation.files.some(
+        (f) => f.fileKind === 'FIELD_MAPPING',
+      );
       const created = await prisma.$transaction(async (tx) => {
         const dataset = await tx.dataset.create({
           data: {
@@ -290,6 +294,12 @@ export async function processAndCreateDataset(
             validationSummary: {
               warnings: validation.warnings,
             } as unknown as Prisma.InputJsonValue,
+            ...(!hasEmbeddedMappingFile && input.parentFieldMappingConfig
+              ? {
+                  fieldMappingConfig:
+                    input.parentFieldMappingConfig as unknown as Prisma.InputJsonValue,
+                }
+              : {}),
             sourceFiles: {
               create: validation.files.map((fileReport) => ({
                 projectId: input.projectId,
@@ -333,7 +343,7 @@ export async function processAndCreateDataset(
         return dataset;
       });
 
-      return mapDataset(created);
+      return mapDatasetSummary(created);
     } catch (dbErr) {
       await removeDatasetStorage(input.projectId, datasetId);
       throw dbErr;
@@ -354,7 +364,7 @@ export async function listDatasets(projectId: string): Promise<DatasetSummary[]>
     orderBy: { createdAt: 'desc' },
   });
 
-  return rows.map(mapDataset);
+  return rows.map(mapDatasetSummary);
 }
 
 export async function getDatasetById(
@@ -374,7 +384,7 @@ export async function getDatasetById(
     throw new NotFoundError('Dataset not found.');
   }
 
-  return mapDataset(row);
+  return mapDatasetSummary(row);
 }
 
 const BATCH_INSERT_SIZE = 1000;
@@ -694,7 +704,7 @@ export async function normaliseAndPersistDataset(
   }
 
   return {
-    dataset: mapDataset(updatedDataset),
+    dataset: mapDatasetSummary(updatedDataset),
     normalisedCount: allNormalised.length,
     correlation: {
       totalTransactions: correlation.totalTransactions,
@@ -751,7 +761,7 @@ export async function deleteDatasetUploadFiles(
     return ds;
   });
 
-  return mapDataset(updated);
+  return mapDatasetSummary(updated);
 }
 
 export async function deleteDatasetCompletely(

@@ -570,3 +570,164 @@ export interface ProjectExportPayload {
   investigationNotes: InvestigationNoteItem[];
   auditEvents: AuditEventItem[];
 }
+
+export type ProjectVersionStatus =
+  | 'UPLOADED'
+  | 'NORMALISED'
+  | 'ANALYSED'
+  | 'FAILED';
+
+export interface ProjectVersionConfigSnapshot {
+  environment: ProjectEnvironment;
+  workflow: string[];
+  serviceMappings?: ServiceRoleMappings;
+  currency: string;
+}
+
+export interface ProjectVersionSummary {
+  id: string;
+  projectId: string;
+  versionNumber: string;
+  releaseTitle: string | null;
+  releaseNotes: string | null;
+  releaseTag: string | null;
+  releaseDetails: Record<string, unknown> | null;
+  datasetId: string;
+  analysisRunId: string | null;
+  parentVersionId: string | null;
+  parentVersionNumber?: string | null;
+  createdById: string | null;
+  createdByName: string | null;
+  configSnapshot: ProjectVersionConfigSnapshot | null;
+  status: ProjectVersionStatus;
+  dataset: DatasetSummary;
+  latestRun: AnalysisRunSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectVersionDetail extends ProjectVersionSummary {
+  runs: AnalysisRunSummary[];
+  issues: DetectedIssueSummary[];
+}
+
+export interface VersionComparisonIssueItem {
+  logicalKey: string;
+  fingerprint: string;
+  issueId: string;
+  issueCode: string;
+  ruleId: string | null;
+  ruleKey: string;
+  category: IssueCategory;
+  severity: SeverityLevel;
+  status: IssueStatus;
+  transactionId: string;
+  affectedServices: string[];
+  title: string;
+  description: string;
+  expectedBehavior: string;
+  actualBehavior: string;
+  evidenceCount: number;
+  detectedAt: string;
+}
+
+export interface VersionIssueAttributeChange {
+  field:
+    | 'severity'
+    | 'category'
+    | 'title'
+    | 'description'
+    | 'expectedBehavior'
+    | 'actualBehavior'
+    | 'affectedServices'
+    | 'evidenceCount';
+  label: string;
+  before: string;
+  after: string;
+}
+
+export interface VersionPersistentIssueItem {
+  logicalKey: string;
+  base: VersionComparisonIssueItem;
+  target: VersionComparisonIssueItem;
+}
+
+export interface VersionChangedIssueItem {
+  logicalKey: string;
+  base: VersionComparisonIssueItem;
+  target: VersionComparisonIssueItem;
+  changes: VersionIssueAttributeChange[];
+}
+
+export interface VersionNewlyDetectedIssueItem {
+  logicalKey: string;
+  issue: VersionComparisonIssueItem;
+  classification: 'REGRESSION' | 'NEW_TRANSACTION' | 'NEW_OR_ENABLED_RULE';
+  transactionExistedInBase: boolean;
+  ruleEvaluatedInBase: boolean;
+}
+
+export interface VersionResolvedIssueItem {
+  logicalKey: string;
+  issue: VersionComparisonIssueItem;
+  verificationReason: 'VERIFIED_PASS';
+  ruleConfigChanged: boolean;
+  ruleChangeSummary: string | null;
+}
+
+export type UnverifiedMissingIssueReason =
+  | 'RULE_NOT_EVALUATED'
+  | 'TRANSACTION_NOT_IN_TARGET'
+  | 'CHECK_INCONCLUSIVE'
+  | 'TARGET_RECORDS_UNAVAILABLE';
+
+export interface VersionUnverifiedMissingIssueItem {
+  logicalKey: string;
+  issue: VersionComparisonIssueItem;
+  reason: UnverifiedMissingIssueReason;
+  explanation: string;
+}
+
+export interface VersionRuleDiffItem {
+  ruleKey: string;
+  name: string;
+  changeType: 'ADDED' | 'REMOVED' | 'MODIFIED';
+  details: string;
+}
+
+export interface VersionComparisonResponse {
+  projectId: string;
+  baseVersion: ProjectVersionSummary;
+  targetVersion: ProjectVersionSummary;
+  baseRun: AnalysisRunSummary;
+  targetRun: AnalysisRunSummary;
+  summary: {
+    baseIssuesCount: number;
+    targetIssuesCount: number;
+    resolvedCount: number;
+    unverifiedMissingCount: number;
+    persistentCount: number;
+    newlyDetectedCount: number;
+    changedCount: number;
+    basePassRate: number;
+    targetPassRate: number;
+    passRateDelta: number;
+    checksPerformedDelta: number;
+    transactionsDelta: number;
+  };
+  ruleChanges: VersionRuleDiffItem[];
+  resolvedIssues: VersionResolvedIssueItem[];
+  unverifiedMissingIssues: VersionUnverifiedMissingIssueItem[];
+  persistentIssues: VersionPersistentIssueItem[];
+  newlyDetectedIssues: VersionNewlyDetectedIssueItem[];
+  changedIssues: VersionChangedIssueItem[];
+  transactionDelta: {
+    baseTransactionCount: number;
+    targetTransactionCount: number;
+    commonCount: number;
+    addedCount: number;
+    removedCount: number;
+    addedTransactionsSample: string[];
+    removedTransactionsSample: string[];
+  };
+}

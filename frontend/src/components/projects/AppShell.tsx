@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   FileBarChart2,
   FlaskConical,
+  GitBranch,
   GitCommitHorizontal,
   LayoutDashboard,
   Lock,
@@ -77,6 +78,13 @@ const NAV_ITEMS: readonly NavItem[] = [
     label: 'Issues',
     href: (id) => `/projects/${id}/issues`,
     icon: AlertTriangle,
+    implemented: true,
+  },
+  {
+    key: 'versions',
+    label: 'Versions',
+    href: (id) => `/projects/${id}/versions`,
+    icon: GitBranch,
     implemented: true,
   },
   {

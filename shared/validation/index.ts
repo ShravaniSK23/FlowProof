@@ -342,6 +342,7 @@ export const issuesListQuerySchema = paginationQuerySchema.extend({
   status: issueStatusSchema.optional(),
   category: issueCategorySchema.optional(),
   analysisRunId: z.string().uuid().optional(),
+  datasetId: z.string().uuid().optional(),
   transactionId: z.string().trim().min(1).optional(),
 });
 
@@ -368,4 +369,46 @@ export const auditLogQuerySchema = paginationQuerySchema.extend({
 export const reportDownloadQuerySchema = z.object({
   format: z.enum(['pdf', 'csv']).default('pdf'),
   type: z.enum(['analysis', 'simulation']).default('analysis'),
+});
+
+export const SEMVER_REGEX =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+
+export function normalizeSemver(raw: string): string {
+  return raw.trim().replace(/^v(?=\d)/i, '');
+}
+
+export const semanticVersionSchema = z
+  .string()
+  .trim()
+  .transform(normalizeSemver)
+  .refine((val) => val.length <= 64 && SEMVER_REGEX.test(val), {
+    message:
+      'Version number must follow semantic versioning (e.g., 1.0.0 or 1.2.0-rc.1).',
+  });
+
+export const createProjectVersionSchema = z.object({
+  versionNumber: semanticVersionSchema,
+  releaseTitle: z.string().trim().max(160).optional(),
+  releaseNotes: z.string().trim().max(4000).optional(),
+  releaseTag: z.string().trim().max(40).optional(),
+  releaseDetails: z.record(z.unknown()).optional(),
+  parentVersionId: z.string().uuid('parentVersionId must be a valid UUID').optional(),
+  datasetName: z.string().trim().max(120).optional(),
+  allowUnmappedFields: z.boolean().optional(),
+});
+
+export const compareVersionsQuerySchema = z
+  .object({
+    baseVersionId: z.string().uuid('baseVersionId must be a valid UUID'),
+    targetVersionId: z.string().uuid('targetVersionId must be a valid UUID'),
+    baseRunId: z.string().uuid().optional(),
+    targetRunId: z.string().uuid().optional(),
+  })
+  .refine((val) => val.baseVersionId !== val.targetVersionId, {
+    message: 'Select two different project versions to compare.',
+  });
+
+export const analyzeVersionRequestSchema = z.object({
+  ruleIds: z.array(z.string().uuid()).optional(),
 });

@@ -59,13 +59,23 @@ export function notFoundHandler(
   next(new NotFoundError(`Route not found: ${req.method} ${req.path}`));
 }
 
+function isZodErrorLike(err: unknown): err is ZodError {
+  return (
+    err instanceof ZodError ||
+    (err instanceof Error &&
+      err.name === 'ZodError' &&
+      'issues' in err &&
+      Array.isArray((err as { issues?: unknown }).issues))
+  );
+}
+
 export function errorHandler(
   err: unknown,
   _req: Request,
   res: Response,
   _next: NextFunction,
 ): void {
-  if (err instanceof ZodError) {
+  if (isZodErrorLike(err)) {
     const details: ApiErrorDetail[] = err.issues.map((issue) => ({
       field: issue.path.join('.') || undefined,
       message: issue.message,

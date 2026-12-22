@@ -888,6 +888,16 @@ function evaluateCustomRuleForGroup(
   return { outcome: 'INCONCLUSIVE' };
 }
 
+export function evaluateSingleRuleForGroup(
+  rule: IntegrityRuleConfig,
+  group: CorrelatedTransactionGroup,
+  serviceMappings?: ServiceRoleMappings,
+): { outcome: 'PASS' | 'FAIL' | 'INCONCLUSIVE'; violation?: ViolationDraft } {
+  return rule.conditionType === 'PREDEFINED'
+    ? evaluatePredefinedRuleForGroup(rule, group, serviceMappings)
+    : evaluateCustomRuleForGroup(rule, group, serviceMappings);
+}
+
 export function evaluateRulesAcrossGroups(
   groups: CorrelatedTransactionGroup[],
   rules: IntegrityRuleConfig[],
@@ -906,10 +916,7 @@ export function evaluateRulesAcrossGroups(
   for (const group of groups) {
     for (const rule of enabledRules) {
       checksPerformed += 1;
-      const result =
-        rule.conditionType === 'PREDEFINED'
-          ? evaluatePredefinedRuleForGroup(rule, group, serviceMappings)
-          : evaluateCustomRuleForGroup(rule, group, serviceMappings);
+      const result = evaluateSingleRuleForGroup(rule, group, serviceMappings);
 
       if (result.outcome === 'PASS') {
         checksPassed += 1;

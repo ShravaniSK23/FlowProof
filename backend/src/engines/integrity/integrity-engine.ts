@@ -51,6 +51,15 @@ export interface IntegrityAnalysisResult {
     name: string;
     version: number;
     severity: SeverityLevel;
+    conditionType: IntegrityRuleConfig['conditionType'];
+    category: IssueCategory;
+    sourceService: string | null;
+    targetService: string | null;
+    sourceField: string | null;
+    targetField: string | null;
+    operator: IntegrityRuleConfig['operator'];
+    thresholdSeconds: number | null;
+    expectedBehavior: string | null;
   }>;
 }
 
@@ -89,6 +98,15 @@ export const integrityEngine = {
         name: r.name,
         version: r.version,
         severity: r.severity,
+        conditionType: r.conditionType,
+        category: r.category,
+        sourceService: r.sourceService,
+        targetService: r.targetService,
+        sourceField: r.sourceField,
+        targetField: r.targetField,
+        operator: r.operator,
+        thresholdSeconds: r.thresholdSeconds,
+        expectedBehavior: r.expectedBehavior,
       }));
 
     return {
