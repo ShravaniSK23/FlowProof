@@ -635,6 +635,17 @@ export interface ProjectExportPayload {
   project: ProjectSummary;
   rules: IntegrityRuleConfig[];
   datasets: DatasetSummary[];
+  versions?: Array<{
+    id: string;
+    versionNumber: string;
+    releaseTitle: string | null;
+    releaseNotes: string | null;
+    releaseTag: string | null;
+    datasetId: string;
+    analysisRunId: string | null;
+    parentVersionId: string | null;
+    createdAt: string;
+  }>;
   normalisedRecords: NormalisedTransactionRecord[];
   analysisRuns: AnalysisRunSummary[];
   simulationRuns: SimulationRunSummary[];

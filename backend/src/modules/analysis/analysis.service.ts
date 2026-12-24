@@ -464,7 +464,7 @@ export async function getAnalysisRunById(
 export async function getProjectOverviewStats(
   projectId: string,
 ): Promise<ProjectOverviewStats> {
-  const [recentRuns, latestRun, unresolvedIssues] = await Promise.all([
+  const [recentRuns, latestRun] = await Promise.all([
     prisma.analysisRun.findMany({
       where: { projectId },
       include: { dataset: { select: { name: true } } },
@@ -473,16 +473,26 @@ export async function getProjectOverviewStats(
     }),
     prisma.analysisRun.findFirst({
       where: { projectId },
+      include: {
+        dataset: {
+          select: {
+            projectVersion: { select: { id: true } },
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     }),
-    prisma.issue.findMany({
-      where: {
-        projectId,
-        status: { in: ['OPEN', 'UNDER_INVESTIGATION', 'REOPENED'] },
-      },
-      select: { severity: true, category: true },
-    }),
   ]);
+
+  const latestIsVersioned = Boolean(latestRun?.dataset?.projectVersion);
+  const unresolvedIssues = await prisma.issue.findMany({
+    where: {
+      projectId,
+      status: { in: ['OPEN', 'UNDER_INVESTIGATION', 'REOPENED'] },
+      ...(latestIsVersioned && latestRun ? { analysisRunId: latestRun.id } : {}),
+    },
+    select: { severity: true, category: true },
+  });
 
   const severityCounts = new Map<SeverityLevel, number>();
   const categoryCounts = new Map<IssueCategory, number>();

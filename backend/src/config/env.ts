@@ -44,6 +44,22 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(MVP_DEFAULTS.MAX_DECOMPRESSED_BYTES),
+}).superRefine((data, ctx) => {
+  if (data.NODE_ENV === 'production') {
+    const lowerSecret = data.JWT_SECRET.toLowerCase();
+    if (
+      lowerSecret.includes('replace-with') ||
+      lowerSecret.includes('flowproof-local-dev-secret') ||
+      lowerSecret.includes('changeme')
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['JWT_SECRET'],
+        message:
+          'JWT_SECRET must not use a development or example placeholder in production.',
+      });
+    }
+  }
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

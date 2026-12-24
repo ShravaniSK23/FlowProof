@@ -36,7 +36,10 @@ reportsRouter.get(
         throw new ValidationError('Invalid run identifier.');
       }
 
-      const rawType = req.query.type === 'simulation' ? 'SIMULATION' : 'ANALYSIS';
+      const query = reportDownloadQuerySchema
+        .pick({ type: true })
+        .parse(req.query);
+      const rawType = query.type === 'simulation' ? 'SIMULATION' : 'ANALYSIS';
       const preview = await getReportPreview(
         req.projectMembership!.projectId,
         parsedId.data,

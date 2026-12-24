@@ -40,4 +40,14 @@ describe('env configuration validation', () => {
       }),
     ).toThrow(/JWT_SECRET/);
   });
+
+  it('rejects placeholder or dev JWT_SECRET in production mode', () => {
+    expect(() =>
+      validateEnv({
+        ...validRawEnv,
+        NODE_ENV: 'production',
+        JWT_SECRET: 'flowproof-local-dev-secret-change-this-before-use-2026',
+      }),
+    ).toThrow(/JWT_SECRET/);
+  });
 });

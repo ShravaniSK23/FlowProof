@@ -417,6 +417,7 @@ export async function exportProjectData(
   const [
     rulesRows,
     datasetRows,
+    versionRows,
     recordRows,
     analysisRows,
     simRows,
@@ -429,6 +430,10 @@ export async function exportProjectData(
       orderBy: { ruleKey: 'asc' },
     }),
     prisma.dataset.findMany({
+      where: { projectId },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.projectVersion.findMany({
       where: { projectId },
       orderBy: { createdAt: 'desc' },
     }),
@@ -660,6 +665,17 @@ export async function exportProjectData(
     project: projectSummary,
     rules,
     datasets,
+    versions: versionRows.map((v) => ({
+      id: v.id,
+      versionNumber: v.versionNumber,
+      releaseTitle: v.releaseTitle,
+      releaseNotes: v.releaseNotes,
+      releaseTag: v.releaseTag,
+      datasetId: v.datasetId,
+      analysisRunId: v.analysisRunId,
+      parentVersionId: v.parentVersionId,
+      createdAt: v.createdAt.toISOString(),
+    })),
     normalisedRecords,
     analysisRuns,
     simulationRuns,
